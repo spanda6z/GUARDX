@@ -16,3 +16,17 @@ GUARDX now has a separate order/sign/execute adapter for Jupiter's Meta-Aggregat
 - Any ambiguous exception during signing or execution keeps the durable trade action reserved. The reconciler does not blindly resubmit; unresolved actions are quarantined for manual review.
 - The signing bridge verifies the returned transaction is fully signed and base64-encoded before it is passed to Jupiter.
 - Live trading remains paused. Tests use mocked Jupiter responses and fake signers; they do not contact Privy/Jupiter or submit a real transaction.
+
+
+## Runtime composition
+
+`app.services.trade_runtime.build_trade_runtime` composes the SQL wallet/trade
+repositories, persisted-wallet Privy signer factory, Jupiter v2 adapter, and
+Solana RPC provider. Its default policy is paused with mainnet execution disabled;
+the caller must explicitly supply a live-enabling policy, and every trade still
+requires per-request user confirmation. The Telegram bootstrap does not activate
+this runtime automatically.
+
+The integration test exercises the full mocked order → Privy-signing bridge →
+Jupiter execute → finalized RPC settlement path against SQLite. It does not
+contact Privy, Jupiter, or a real Solana RPC endpoint.
