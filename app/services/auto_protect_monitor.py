@@ -29,6 +29,7 @@ LAMPORTS_PER_SOL = Decimal(1_000_000_000)
 class SolUsdPriceProvider(Protocol):
     async def get_sol_usd_price(self) -> Decimal:
         """Return a current SOL/USD reference price."""
+        ...
 
 
 DeveloperSellCheck = Callable[[str], Awaitable[bool]]
