@@ -16,7 +16,7 @@ class TradeAction(Base):
     user_id: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
     status: Mapped[str] = mapped_column(String(24), nullable=False, default="reserved")
     signature: Mapped[str | None] = mapped_column(String(128), nullable=True)
-    error: Mapped[Optional[str]] = mapped_column(String(1000), nullable=True)
+    error: Mapped[str | None] = mapped_column(String(1000), nullable=True)
     slot: Mapped[int | None] = mapped_column(Integer, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
@@ -34,12 +34,12 @@ class WalletAccount(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     user_id: Mapped[str] = mapped_column(String(128), unique=True, nullable=False)
-    provider_wallet_id: Mapped[Optional[str]] = mapped_column(
+    provider_wallet_id: Mapped[str | None] = mapped_column(
         String(128), unique=True, nullable=True
     )
-    address: Mapped[Optional[str]] = mapped_column(String(64), unique=True, nullable=True)
+    address: Mapped[str | None] = mapped_column(String(64), unique=True, nullable=True)
     status: Mapped[str] = mapped_column(String(24), nullable=False, default="provisioning")
-    error: Mapped[Optional[str]] = mapped_column(String(1000), nullable=True)
+    error: Mapped[str | None] = mapped_column(String(1000), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )

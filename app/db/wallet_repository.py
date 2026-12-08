@@ -41,7 +41,7 @@ class SqlWalletRepository:
                     raise LookupError(f"No wallet reservation for user: {user_id}")
 
     async def mark_provisioning_error(self, user_id: str, reason: str) -> None:
-        async with self._sessions() as session:
+        async with self._sessions() as session:  # noqa: SIM117
             async with session.begin():
                 result = await session.execute(
                     update(WalletAccount)
