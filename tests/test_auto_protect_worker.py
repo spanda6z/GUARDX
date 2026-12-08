@@ -59,7 +59,7 @@ async def test_worker_executes_reserved_partial_exit_and_settles_from_chain(repo
         cost_basis_usd=Decimal(100),
     )
     await positions.set_auto_protect("worker-position", True)
-    assert await positions.reserve_exit("worker-position", "recover-action")
+    assert await positions.reserve_exit(\n        "worker-position",\n        "recover-action",\n        action="recover_initials",\n        sell_fraction=Decimal("0.5"),\n    )
 
     trader = FakeTrader()
     balances = FakeBalances([10000, 5000])
@@ -136,7 +136,7 @@ async def test_exit_settlement_requires_matching_pending_action(repositories):
         cost_basis_usd=Decimal(10),
     )
     await positions.set_auto_protect("settle-position", True)
-    assert await positions.reserve_exit("settle-position", "correct-action")
+    assert await positions.reserve_exit(\n        "settle-position",\n        "correct-action",\n        action="stop_loss",\n        sell_fraction=Decimal(1),\n    )
 
     with pytest.raises(LookupError, match="reservation"):
         await positions.settle_reserved_exit(
