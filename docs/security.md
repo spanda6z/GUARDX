@@ -10,3 +10,6 @@
 - Newly used withdrawal addresses require a delay; withdrawal requires explicit confirmation and fee review.
 - Pause buys during service outages while preserving sell and withdrawal paths where possible.
 - Independent security review and legal advice, including Nigeria SEC rules and users' jurisdictions, are prerequisites to public launch.
+- Trade action keys must have a database-enforced unique constraint; never rely on an in-process lock for idempotency.
+- Keep `reserved` and `submitted` actions durable across restarts. A timeout is an unknown outcome, not permission to resubmit; reconcile the original signature first.
+- Use PostgreSQL in production. `create_schema()` is a development bootstrap only; use reviewed, versioned migrations for deployed environments.
