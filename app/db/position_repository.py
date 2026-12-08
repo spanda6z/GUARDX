@@ -116,14 +116,23 @@ class SqlPositionRepository:
                     Position.pending_action_key.is_(None),
                     Position.auto_protect_enabled.is_(True),
                 )
-                .values(\n                    pending_action_key=action_key,\n                    pending_action=action,\n                    pending_sell_fraction=sell_fraction,\n                )
+                .values(
+                    pending_action_key=action_key,
+                    pending_action=action,
+                    pending_sell_fraction=sell_fraction,
+                )
             )
             return result.rowcount == 1
 
     async def mark_initials_recovered(self, position_key: str) -> None:
         await self._update(
             position_key,
-            {\n                "initials_recovered": True,\n                "pending_action_key": None,\n                "pending_action": None,\n                "pending_sell_fraction": None,\n            },
+            {
+                "initials_recovered": True,
+                "pending_action_key": None,
+                "pending_action": None,
+                "pending_sell_fraction": None,
+            },
         )
 
     async def finish_exit(
