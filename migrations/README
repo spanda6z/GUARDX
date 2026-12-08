@@ -1,0 +1,12 @@
+GUARDX database migrations
+
+Apply reviewed migrations with:
+
+    alembic upgrade head
+
+Create a new revision after changing SQLAlchemy models with:
+
+    alembic revision --autogenerate -m "describe change"
+
+Review generated SQL before applying it to production. The application must not call
+Base.metadata.create_all() in production. Set DATABASE_URL to a PostgreSQL async URL.
