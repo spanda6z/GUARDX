@@ -133,6 +133,7 @@ class SqlPositionRepository:
             position_key,
             {
                 "token_amount_raw": remaining_amount_raw,
+                "peak_value_usd": Decimal(0),
                 "status": "closed" if closed else "open",
                 "pending_action_key": None,
                 "pending_action": None,
@@ -156,6 +157,7 @@ class SqlPositionRepository:
             raise ValueError("remaining_amount_raw must be a non-negative integer string")
         values: dict[str, object] = {
             "token_amount_raw": remaining_amount_raw,
+            "peak_value_usd": Decimal(0),
             "status": "closed" if closed else "open",
             "pending_action_key": None,
             "pending_action": None,
