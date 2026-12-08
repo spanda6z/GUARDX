@@ -11,9 +11,6 @@ import binascii
 from collections.abc import Awaitable, Callable
 from typing import Any
 
-from app.providers.jupiter_swap import JupiterApiError
-
-
 class PrivySigningError(RuntimeError):
     """A Privy wallet could not safely sign the requested transaction."""
 
@@ -47,7 +44,7 @@ class PrivyKeychainTransactionSigner:
             from solders.transaction import VersionedTransaction
 
             transaction = VersionedTransaction.from_bytes(raw_transaction)
-        except (ImportError, ValueError, TypeError) as exc:
+        except Exception as exc:  # noqa: BLE001 - solders raises provider-specific decode exceptions.
             raise PrivySigningError("Could not decode Solana versioned transaction") from exc
 
         signer = await self._signer_resolver(wallet_id)
