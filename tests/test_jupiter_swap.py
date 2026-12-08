@@ -3,7 +3,6 @@ import base64
 import httpx
 import pytest
 
-from app.providers.contracts import SwapQuote
 from app.providers.jupiter_swap import JupiterApiError, JupiterV2SwapProvider
 
 
