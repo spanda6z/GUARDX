@@ -36,16 +36,18 @@ class SqlPositionRepository:
         try:
             async with self._sessions() as session:
                 async with session.begin():
-                    session.add(Position(
-                        position_key=position_key,
-                        user_id=user_id,
-                        token_mint=token_mint,
-                        token_amount_raw=token_amount_raw,
-                        cost_basis_usd=cost_basis_usd,
-                        peak_value_usd=Decimal("0"),
-                        opened_at=opened_at,
-                        status="open",
-                    ))
+                    values = {
+                        "position_key": position_key,
+                        "user_id": user_id,
+                        "token_mint": token_mint,
+                        "token_amount_raw": token_amount_raw,
+                        "cost_basis_usd": cost_basis_usd,
+                        "peak_value_usd": Decimal("0"),
+                        "status": "open",
+                    }
+                    if opened_at is not None:
+                        values["opened_at"] = opened_at
+                    session.add(Position(**values))
                     await session.flush()
             return True
         except IntegrityError:
