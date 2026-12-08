@@ -1,7 +1,8 @@
 # Auto-Protect position state and coordinator
 
 GUARDX now stores token positions and Auto-Protect state in the `positions`
-table. Apply Alembic revision `0003_positions` before using the SQL repository.
+table. Apply Alembic revisions `0003_positions` and `0004_protect_decision`
+before using the current SQL repository.
 
 ## Stored position data
 
