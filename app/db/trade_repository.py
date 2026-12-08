@@ -25,13 +25,11 @@ class SqlTradeRepository:
                     await session.flush()
             return True
         except IntegrityError:
-            # The unique index arbitrates concurrent duplicate requests safely.
             return False
 
     async def mark_submitted(self, action_key: str, signature: str) -> None:
         await self._update(
-            action_key,
-            {"status": "submitted", "signature": signature, "error": None},
+            action_key, {"status": "submitted", "signature": signature, "error": None}
         )
 
     async def mark_confirmed(
@@ -43,8 +41,11 @@ class SqlTradeRepository:
         )
 
     async def mark_failed(self, action_key: str, reason: str) -> None:
+        await self._update(action_key, {"status": "failed", "error": reason[:1000]})
+
+    async def mark_manual_review(self, action_key: str, reason: str) -> None:
         await self._update(
-            action_key, {"status": "failed", "error": reason[:1000]}
+            action_key, {"status": "manual_review", "error": reason[:1000]}
         )
 
     async def _update(self, action_key: str, values: dict[str, object]) -> None:
@@ -60,4 +61,20 @@ class SqlTradeRepository:
 
     async def get_action(self, action_key: str) -> TradeAction | None:
         async with self._sessions() as session:
-            result = await session.execute(\n                select(TradeAction).where(TradeAction.action_key == action_key)\n            )\n            return result.scalar_one_or_none()
+            result = await session.execute(
+                select(TradeAction).where(TradeAction.action_key == action_key)
+            )
+            return result.scalar_one_or_none()
+
+    async def list_reconcilable(self, limit: int = 100) -> list[TradeAction]:
+        """Return unresolved actions in oldest-first order for a single worker."""
+        if not 1 <= limit <= 1000:
+            raise ValueError("limit must be between 1 and 1000")
+        async with self._sessions() as session:
+            result = await session.execute(
+                select(TradeAction)
+                .where(TradeAction.status.in_(("reserved", "submitted")))
+                .order_by(TradeAction.created_at.asc(), TradeAction.id.asc())
+                .limit(limit)
+            )
+            return list(result.scalars().all())
