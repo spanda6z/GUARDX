@@ -78,12 +78,17 @@ async def test_verified_initial_recovery_and_partial_exit_clear_pending(reposito
     assert await repository.reserve_exit(
         "pos-3", "recover-1", action="recover_initials", sell_fraction=Decimal("0.5")
     )
-    await repository.mark_initials_recovered("pos-3")
+    await repository.settle_reserved_exit(
+        "pos-3",
+        "recover-1",
+        remaining_amount_raw="2500",
+        closed=False,
+        initials_recovered=True,
+    )
     position = await repository.get("pos-3")
     assert position is not None
     assert position.initials_recovered is True
     assert position.pending_action_key is None
-    await repository.finish_exit("pos-3", remaining_amount_raw="2500", closed=False)
     position = await repository.get("pos-3")
     assert position is not None
     assert position.token_amount_raw == "2500"
