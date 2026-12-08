@@ -1,6 +1,7 @@
 from datetime import datetime
+from decimal import Decimal
 
-from sqlalchemy import DateTime, Integer, String, func
+from sqlalchemy import Boolean, DateTime, Integer, Numeric, String, func
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -41,6 +42,39 @@ class WalletAccount(Base):
     status: Mapped[str] = mapped_column(String(24), nullable=False, default="provisioning")
     error: Mapped[str | None] = mapped_column(String(1000), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(),
+        onupdate=func.now(), nullable=False
+    )
+
+
+
+class Position(Base):
+    """Persisted token position and Auto-Protect state.
+
+    Monetary values are decimal USD estimates derived from verified fills and
+    executable quotes. Raw token quantity is stored as text to avoid integer
+    width and floating-point precision loss.
+    """
+
+    __tablename__ = "positions"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    position_key: Mapped[str] = mapped_column(String(128), unique=True, nullable=False)
+    user_id: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
+    token_mint: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    token_amount_raw: Mapped[str] = mapped_column(String(100), nullable=False)
+    cost_basis_usd: Mapped[Decimal] = mapped_column(Numeric(38, 18), nullable=False)
+    peak_value_usd: Mapped[Decimal] = mapped_column(
+        Numeric(38, 18), nullable=False, default=Decimal("0")
+    )
+    initials_recovered: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    auto_protect_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    status: Mapped[str] = mapped_column(String(24), nullable=False, default="open")
+    pending_action_key: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    opened_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
     updated_at: Mapped[datetime] = mapped_column(
