@@ -23,7 +23,7 @@ class PrivySignerConfiguration:
 
     app_id: str
     app_secret: str = field(repr=False)
-    wallet_id: str = ""
+    wallet_id: str
     authorization_context: Any = field(default=None, repr=False)
 
 
@@ -91,6 +91,8 @@ class PrivyKeychainTransactionSigner:
 
 
 AuthorizationContextResolver = Callable[[str], Any]
+
+
 class SqlPrivySignerFactory:
     """Resolve a Privy signer only for an active wallet persisted by GUARDX.
 
