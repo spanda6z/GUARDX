@@ -1,50 +1,67 @@
-# Implementation plan — Solana Telegram Trading Bot Builder Spec
+# GUARDX implementation plan
 
-## Phase 1 — prove wallet and swap path
-- Validate Privy wallet creation and one-wallet-per-Telegram-account mapping.
-- Implement SOL balance, deposit address, buy, partial/full sell, SOL withdrawal, and confirmations.
-- Add fresh quote on confirmation, fee/rent checks, slippage guard, and transaction reconciliation.
-- Acceptance: mainnet flows match Solscan using tiny amounts; duplicate taps cannot send twice.
+## Phase 1 — wallet and swap path
+
+- [x] Privy wallet provider and one-wallet-per-Telegram-user persistence.
+- [x] Read-only SOL balance and transaction-status RPC adapter.
+- [x] Jupiter Swap API v2 order/sign/execute adapter.
+- [x] Persisted-wallet Privy signer factory and signer/address identity check.
+- [x] Guarded trade runtime composed from SQL repositories, Privy, Jupiter and Solana RPC.
+- [x] Durable idempotency reservation and conservative transaction reconciliation.
+- [x] Mocked SQLite integration test for order → sign → execute → finalized settlement.
+- [ ] Verify Privy authorization configuration against the deployed wallet policy.
+- [ ] Complete rent, fee, priority-fee and withdrawal checks.
+- [ ] Run tiny-value mainnet acceptance tests after security review.
+
+**Status:** The code path is integrated and mocked end-to-end. Live Privy credentials, wallet authorization, and mainnet execution have not been configured or tested. Trading remains disabled by default.
 
 ## Phase 2 — persistence and positions
-- Persist users, wallets, verified fills, positions, and history.
-- Derive positions from on-chain balances and cost basis from verified fills.
-- Acceptance: figures reconcile to on-chain history; restart preserves state.
+
+- [x] Persist wallet identities and trade-action lifecycle.
+- [ ] Persist verified fills, token balances, cost basis, open positions and position history.
+- [ ] Reconcile position quantities and cost basis against on-chain transaction history.
+- [ ] Verify restart recovery and manual trade adjustments.
 
 ## Phase 3 — Auto-Protect and limit orders
-- Opt-in rules: recover initials at 2x, 30% trailing stop after initials, -35% stop before initials, 30-minute time exit if under +10%, developer sell trigger.
-- Trigger from executable sell quotes, lock position while pending, reconcile before retry, notify every result.
-- Prevent duplicate sells and update/cancel rules after manual trades.
 
-## Phase 4 — risk, settings, fees
-- Enforce operator buy cap, user daily-loss limit, max open positions, slippage cap, priority-fee cap, pause switch.
-- Security review and legal advice required before public launch.
+- [x] Add a deterministic, side-effect-free Auto-Protect rule evaluator:
+  - Recover original capital at 2x by calculating the fraction of the remaining position to sell.
+  - Apply a 30% trailing stop after initial capital has been recovered.
+  - Apply a -35% stop before initial capital has been recovered.
+  - Exit after 30 minutes when return is below 10%.
+  - Exit the full position when a developer-sell trigger is supplied.
+- [x] Add unit tests for each threshold, priority, disabled state and timestamp validation.
+- [ ] Persist opt-in settings, recovery state, peak executable value and rule history.
+- [ ] Feed the evaluator fresh executable sell quotes and verified token balances.
+- [ ] Lock positions while exits are pending; reconcile before retry; notify on every result.
+- [ ] Cancel or update rules after manual sells and prevent duplicate exit orders.
 
-## Phase 5 — referrals, profit cards, group buy
-- Referrals paid only from collected fees; one level; no self-referrals.
-- Profit cards use verified fills and never show wallet addresses.
-- Group buy button opens a private token card; no trading in groups.
+The evaluator is not an automated trading worker. Its inputs must be based on executable sell quotes; it does not submit trades.
+
+## Phase 4 — risk, settings and fees
+
+- [x] Enforce global pause, mainnet enablement, explicit confirmation, amount, slippage and price-impact gates in the trade executor.
+- [ ] Enforce per-user daily-loss and max-open-position limits.
+- [ ] Enforce priority-fee caps and complete SOL rent/fee reserve calculations.
+- [ ] Confirm operator buy cap and trading-fee policy.
+- [ ] Complete independent security review and legal review before public launch.
+
+## Phase 5 — referrals, profit cards and group buy
+
+- [ ] One-level referrals funded only from fees actually collected; prevent self-referrals.
+- [ ] Generate profit cards only from verified fills; never expose wallet addresses.
+- [ ] Group-buy action opens a private token card; no group trading.
 
 ## Phase 6 — separately reviewed advanced features
-- Copytrade, sniping, and signals. Copytrade off by default; signals never auto-buy.
 
-## Unresolved by the source spec
-Trading fee; token-data provider; RPC provider; developer-sell threshold; operator buy cap. Privy, Jupiter, and Solana mainnet integrations remain unproven.
-## GUARDX engineering progress
-- [x] Define provider contracts for wallet, swap quote/submission, and chain status.
-- [x] Add a guarded execution boundary with pause/mainnet gates, explicit confirmation,
-      amount/slippage/price-impact limits, action-key reservation, and confirmation checks.
-- [x] Add offline tests for disabled trading, successful confirmation, and duplicate actions.
-- [x] Add SQLAlchemy trade-action persistence with a unique action-key constraint and
-      durable reserved/submitted/confirmed/failed states.
-- [x] Add SQLite-backed repository tests; production must use PostgreSQL and reviewed migrations.
-- [x] Add a conservative reconciler for submitted/pending actions; ambiguous submissions are quarantined for manual review.
-- [x] Add a unique wallet reservation per Telegram user with a durable wallet-account repository.
-- [x] Add a read-only Jupiter Swap API v2 quote client with mocked HTTP tests.
-- [x] Add Alembic migration infrastructure and an initial PostgreSQL trade-action ledger migration.
-- [ ] Implement Privy wallet creation and signing; Jupiter transaction signing/execution; and Solana RPC adapter.
-- [ ] Complete balance/rent/priority-fee/withdrawal checks and tiny-value mainnet verification.
+- [ ] Copy trading, disabled by default.
+- [ ] Sniping, only after separate safety and abuse review.
+- [ ] Signals are informational and never auto-buy.
 
-See [Phase 1 trade safety](phase-1-trade-safety.md) for the required execution boundary and
-mainnet release gates. The source spec's unresolved configuration choices remain unresolved;
-no provider or threshold has been silently selected.
+## Open decisions
+
+Trading fee, token-data provider, developer-sell detection provider and threshold, operator buy cap, RPC production provider, and Privy authorization policy remain deployment/product decisions. No live trading is enabled.
+
+## Release rule
+
+A green CI run proves only the automated tests pass. It does not prove Privy authorization, Jupiter production behavior, RPC reliability, or mainnet safety. Do not enable live trading until the unchecked release gates above are reviewed and explicitly approved.
