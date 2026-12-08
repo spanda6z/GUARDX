@@ -57,3 +57,12 @@ class SqlWalletRepository:
                 select(WalletAccount).where(WalletAccount.user_id == user_id)
             )
             return result.scalar_one_or_none()
+
+    async def get_by_provider_wallet_id(self, wallet_id: str) -> WalletAccount | None:
+        async with self._sessions() as session:
+            result = await session.execute(
+                select(WalletAccount).where(
+                    WalletAccount.provider_wallet_id == wallet_id
+                )
+            )
+            return result.scalar_one_or_none()
