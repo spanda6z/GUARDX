@@ -5,10 +5,11 @@ checked by TradeExecutor on every request; its default remains paused.
 """
 from __future__ import annotations
 
-import httpx
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
+
+import httpx
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.db.trade_repository import SqlTradeRepository
