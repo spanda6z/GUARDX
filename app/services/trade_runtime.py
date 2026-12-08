@@ -9,6 +9,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
+import httpx
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.db.trade_repository import SqlTradeRepository
@@ -45,6 +46,7 @@ def build_trade_runtime(
     jupiter_api_key: str = "",
     authorization_context_resolver: AuthorizationContextResolver | None = None,
     chain_provider: ChainProvider | None = None,
+    jupiter_http_client: httpx.AsyncClient | None = None,
 ) -> TradeRuntime:
     """Wire SQL persistence, persisted-wallet Privy signing, Jupiter and Solana RPC.
 
@@ -61,6 +63,7 @@ def build_trade_runtime(
     swaps = JupiterV2SwapProvider(
         signer=signer_factory.build_transaction_signer(),
         api_key=jupiter_api_key,
+        client=jupiter_http_client,
     )
     chain = chain_provider or SolanaRpcProvider(rpc_url)
     repository = SqlTradeRepository(sessions)
