@@ -20,7 +20,6 @@ from app.providers.privy_signer import SignerCreator, SqlPrivySignerFactory
 from app.providers.solana_rpc import SolanaRpcProvider
 from app.services.trading import TradeExecutor, TradePolicy
 
-
 AuthorizationContextResolver = Callable[[str], Any]
 
 
