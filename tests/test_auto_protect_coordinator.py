@@ -44,6 +44,10 @@ async def test_two_x_decision_is_durably_reserved_once(coordinator):
     assert result.decision.action == ProtectAction.RECOVER_INITIALS
     assert result.decision.sell_fraction == Decimal("0.5")
     assert result.reserved is True
+    reserved_position = await repository.get("auto-1")
+    assert reserved_position is not None
+    assert reserved_position.pending_action == ProtectAction.RECOVER_INITIALS.value
+    assert reserved_position.pending_sell_fraction == Decimal("0.500000000000000000")
 
     duplicate = await service.evaluate_and_reserve(
         "auto-1",
