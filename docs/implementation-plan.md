@@ -34,7 +34,7 @@
   - Exit the full position when a developer-sell trigger is supplied.
 - [x] Add unit tests for each threshold, priority, disabled state and timestamp validation.
 - [x] Persist opt-in settings, recovery state, peak executable value and pending-exit reservation state.
-- [ ] Persist immutable Auto-Protect decision/exit history.
+- [x] Persist immutable Auto-Protect exit history (action key, reserved decision, finalized signature, raw sold/remaining amounts and confirmed slot) atomically with position settlement.
 - [x] Add a coordinator that evaluates quote-derived executable USD values and atomically reserves an exit on an opted-in open position.
 - [x] Prevent overlapping automated exits with a persisted pending-action lock.
 - [x] Persist the selected exit action and sell fraction inside the durable reservation; workers cannot substitute a different decision.
@@ -44,7 +44,7 @@
 - [x] Keep the pending lock when trade outcome or post-trade balance is ambiguous; do not blindly retry.
 - [x] Add a one-pass monitor that values positions with Jupiter sell quotes and an injected SOL/USD price provider, enforcing a quote-impact ceiling.
 - [ ] Add host scheduling, result notifications and operational alerting.
-- [ ] Persist immutable Auto-Protect decision/exit history.
+
 - [ ] Cancel or update rules after manual sells and prevent duplicate exit orders.
 
 The evaluator, coordinator and guarded exit worker are implemented as services, but no background monitor is scheduled. The worker requires fresh executable quote valuation from the coordinator and relies on the guarded trade executor for a second quote before submission.
