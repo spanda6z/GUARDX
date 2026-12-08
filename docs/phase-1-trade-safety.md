@@ -1,32 +1,42 @@
 # Phase 1 — trade safety boundary
 
-This commit adds provider contracts and a guarded orchestration boundary. It does **not**
-connect to Privy, Jupiter, Telegram, or a Solana RPC endpoint, and it cannot send a real
-transaction by itself.
+The repository now contains provider contracts, guarded trade orchestration, a SQL-backed
+idempotency repository, and a conservative reconciliation service. It does **not** yet
+connect to Privy, Jupiter, Telegram trading flows, or a Solana RPC endpoint, and it cannot
+send a real transaction by itself.
 
 ## Execution sequence
 
 1. Require mainnet enablement, unpaused trading, explicit user confirmation, valid mints,
    amount cap, slippage cap, and a unique action key.
 2. Atomically reserve the action key in durable storage.
-3. Request a fresh Jupiter quote and verify that its mints and input amount match the
-   confirmed request; reject excessive price impact.
+3. Request a fresh quote and verify its mints and input amount match the confirmed request;
+   reject excessive price impact.
 4. Submit through the wallet provider integration.
 5. Persist the signature immediately, then query the chain for status.
 6. Mark confirmed only after chain confirmation. A pending/uncertain submission retains
    its reservation and must be reconciled by signature before any retry.
 
+## Reconciliation behavior
+
+- A submitted action with a signature is checked against the chain; confirmed and failed
+  outcomes are persisted.
+- RPC errors and unconfirmed statuses remain pending; they are not treated as failures.
+- A reserved action with no persisted signature is moved to `manual_review`. A crash may
+  have occurred after an external submission but before the signature was saved. The bot
+  must not blindly resubmit this action.
+- The reconciler never submits or retries transactions. A separate operator-reviewed
+  recovery procedure is required for ambiguous actions.
+
 ## Required before mainnet
 
-- Implement a durable SQL-backed repository with a unique constraint on action keys.
-- Implement Privy wallet creation and signing using provider-managed authorization; never
-  export private keys or log secrets.
+- Implement and validate Privy wallet creation/signing with provider-managed authorization;
+  never export private keys or log secrets.
 - Implement Jupiter Swap API v2 quote and swap transaction handling.
-- Implement Solana RPC transaction confirmation and reconciliation, including timeouts,
+- Implement and test Solana RPC transaction confirmation/reconciliation across timeouts,
   dropped transactions, and provider disagreement.
 - Add token-account/rent/priority-fee checks, SOL reserve checks, and withdrawal safeguards.
 - Verify wallet ownership mapping and one-wallet-per-Telegram-user with database constraints.
-- Run provider contract tests and tiny-value mainnet tests only after an explicit operator
-  review. Keep the production pause switch enabled until those gates pass.
-
-The in-memory test repository is test-only. It is not suitable for production.
+- Add reviewed PostgreSQL migrations, provider contract tests, and tiny-value mainnet tests
+  after explicit operator review.
+- Keep the production pause switch enabled until all release gates pass.
