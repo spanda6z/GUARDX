@@ -12,7 +12,7 @@ GUARDX now has a separate order/sign/execute adapter for Jupiter's Meta-Aggregat
 
 - The adapter does not hold, export, or log private keys.
 - The Privy signing bridge uses Solana Keychain's maintained Privy transaction signer. The application injects a wallet-ID-to-signer resolver and a wallet-ID-to-address resolver; the bridge verifies the signer public key matches the reserved wallet before signing.
-- Wallets protected by Privy authorization keys must be initialized with the appropriate `PrivyAuthorizationConfig` through the signer factory. GUARDX does not substitute the app secret for wallet authorization.
+- `SqlPrivySignerFactory` looks up the provider wallet ID in the persisted wallet table and refuses missing, inactive, or incomplete records before initializing Solana Keychain. It accepts an injected `PrivyAuthorizationConfig` resolver for authorization-key-protected wallets; authorization material is not stored in the general settings model. GUARDX does not substitute the app secret for wallet authorization.
 - Any ambiguous exception during signing or execution keeps the durable trade action reserved. The reconciler does not blindly resubmit; unresolved actions are quarantined for manual review.
 - The signing bridge verifies the returned transaction is fully signed and base64-encoded before it is passed to Jupiter.
 - Live trading remains paused. Tests use mocked Jupiter responses and fake signers; they do not contact Privy/Jupiter or submit a real transaction.
