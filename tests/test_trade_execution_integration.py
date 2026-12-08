@@ -13,7 +13,7 @@ from app.db.trade_repository import SqlTradeRepository
 from app.db.wallet_repository import SqlWalletRepository
 from app.providers.contracts import TransactionStatus, Wallet
 from app.services.trade_runtime import build_trade_runtime
-from app.services.trading import TradePolicy, TradeRequest
+from app.services.trading import TradePolicy, TradeRejected, TradeRequest
 
 UNSIGNED = base64.b64encode(b"unsigned-transaction").decode()
 SIGNED = base64.b64encode(b"signed-transaction").decode()
@@ -148,6 +148,48 @@ async def test_persisted_privy_wallet_jupiter_execution_and_finalized_settlement
         assert action.status == "confirmed"
         assert action.signature == "mainnet-signature-mock"
         assert action.slot == 987
+    finally:
+        await runtime.close()
+        await http_client.aclose()
+        await engine.dispose()
+
+
+
+@pytest.mark.asyncio
+async def test_trade_runtime_defaults_to_paused_without_requesting_a_quote():
+    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+    sessions = async_sessionmaker(engine, expire_on_commit=False)
+    calls = []
+
+    async def handler(request):
+        calls.append(request)
+        return httpx.Response(500)
+
+    http_client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    runtime = build_trade_runtime(
+        sessions,
+        privy_app_id="test-app-id",
+        privy_app_secret="test-app-secret",
+        rpc_url="https://rpc.invalid",
+        chain_provider=FinalizedChain(),
+        jupiter_http_client=http_client,
+    )
+    request = TradeRequest(
+        user_id="telegram-user-1",
+        wallet_id="privy-wallet-1",
+        wallet_address="WalletPubKey",
+        input_mint="So11111111111111111111111111111111111111112",
+        output_mint="TokenMint",
+        input_amount=1000,
+        slippage_bps=50,
+        action_key="paused-default-action",
+        user_confirmed=True,
+    )
+
+    try:
+        with pytest.raises(TradeRejected, match="disabled"):
+            await runtime.executor.execute(request)
+        assert calls == []
     finally:
         await runtime.close()
         await http_client.aclose()
