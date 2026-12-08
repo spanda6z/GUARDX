@@ -53,7 +53,8 @@ checks still apply.
 
 The worker only updates position quantity and recovery state after the trade
 executor reports finalized confirmation and a second finalized token-balance
-read succeeds. The repository settlement is atomic and requires the matching
+read succeeds. Each quantity change resets the stored executable peak so the
+post-exit trailing stop starts from a value quoted for the remaining balance. The repository settlement is atomic and requires the matching
 pending action key. A failed post-trade balance read or ambiguous trade leaves
 the reservation in place for reconciliation/manual review; the worker never
 blindly retries.
