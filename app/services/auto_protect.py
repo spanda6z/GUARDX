@@ -7,7 +7,7 @@ re-quote, sign, submit, reconcile, and persist each exit before any retry.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from enum import StrEnum
 
@@ -39,13 +39,13 @@ class ProtectDecision:
     reason: str
 
 
-_INITIALS_MULTIPLE = Decimal("2")
+_INITIALS_MULTIPLE = Decimal(2)
 _TRAILING_DRAWDOWN = Decimal("0.30")
 _PRE_RECOVERY_STOP = Decimal("0.35")
 _TIME_EXIT_AFTER = timedelta(minutes=30)
 _TIME_EXIT_MIN_RETURN = Decimal("0.10")
-_ONE = Decimal("1")
-_ZERO = Decimal("0")
+_ONE = Decimal(1)
+_ZERO = Decimal(0)
 
 
 def evaluate_auto_protect(
@@ -63,7 +63,7 @@ def evaluate_auto_protect(
     if position.opened_at.tzinfo is None or position.opened_at.utcoffset() is None:
         raise ValueError("opened_at must be timezone-aware")
 
-    current_time = now or datetime.now(timezone.utc)
+    current_time = now or datetime.now(UTC)
     if current_time.tzinfo is None or current_time.utcoffset() is None:
         raise ValueError("now must be timezone-aware")
     if not position.enabled:
