@@ -10,6 +10,8 @@ table. Apply Alembic revision `0003_positions` before using the SQL repository.
 - USD cost basis and peak executable USD value (decimal database columns).
 - Auto-Protect opt-in flag and whether initial capital has been recovered.
 - Open/closed status and a pending action key used to prevent overlapping exits.
+- The reserved Auto-Protect action and exact sell fraction, persisted with the lock
+  so a worker cannot substitute a different exit decision.
 - Position opening and update timestamps.
 
 The SQL repository supports open-position lookup, opt-in changes, monotonic peak
