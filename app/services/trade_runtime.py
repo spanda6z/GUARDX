@@ -16,7 +16,7 @@ from app.db.trade_repository import SqlTradeRepository
 from app.db.wallet_repository import SqlWalletRepository
 from app.providers.contracts import ChainProvider
 from app.providers.jupiter_swap import JupiterV2SwapProvider
-from app.providers.privy_signer import SqlPrivySignerFactory
+from app.providers.privy_signer import SignerCreator, SqlPrivySignerFactory
 from app.providers.solana_rpc import SolanaRpcProvider
 from app.services.trading import TradeExecutor, TradePolicy
 
@@ -47,6 +47,7 @@ def build_trade_runtime(
     authorization_context_resolver: AuthorizationContextResolver | None = None,
     chain_provider: ChainProvider | None = None,
     jupiter_http_client: httpx.AsyncClient | None = None,
+    signer_creator: SignerCreator | None = None,
 ) -> TradeRuntime:
     """Wire SQL persistence, persisted-wallet Privy signing, Jupiter and Solana RPC.
 
@@ -59,6 +60,7 @@ def build_trade_runtime(
         privy_app_id,
         privy_app_secret,
         authorization_context_resolver=authorization_context_resolver,
+        signer_creator=signer_creator,
     )
     swaps = JupiterV2SwapProvider(
         signer=signer_factory.build_transaction_signer(),
