@@ -188,6 +188,8 @@ class SqlPositionRepository:
                 or position.pending_sell_fraction is None
             ):
                 raise LookupError("Position exit reservation is missing or no longer owned")
+            reserved_action = position.pending_action
+            reserved_fraction = position.pending_sell_fraction
             result = await session.execute(
                 update(Position)
                 .where(
@@ -204,8 +206,8 @@ class SqlPositionRepository:
                     action_key=action_key,
                     position_key=position_key,
                     user_id=position.user_id,
-                    action=position.pending_action,
-                    sell_fraction=position.pending_sell_fraction,
+                    action=reserved_action,
+                    sell_fraction=reserved_fraction,
                     signature=signature,
                     sold_amount_raw=sold_amount_raw,
                     remaining_amount_raw=remaining_amount_raw,
