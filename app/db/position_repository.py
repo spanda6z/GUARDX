@@ -5,7 +5,7 @@ from sqlalchemy import case, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.db.models import Position
+from app.db.models import AutoProtectExitEvent, Position
 
 
 class SqlPositionRepository:
@@ -149,12 +149,21 @@ class SqlPositionRepository:
         remaining_amount_raw: str,
         closed: bool,
         initials_recovered: bool = False,
+        signature: str,
+        sold_amount_raw: str,
+        confirmed_slot: int | None = None,
     ) -> None:
-        """Atomically settle only the exit that currently owns the position lock."""
+        """Atomically settle a reserved exit and append its immutable audit event."""
         if not action_key or len(action_key) > 128:
             raise ValueError("action_key must contain 1–128 characters")
         if not remaining_amount_raw.isdigit():
             raise ValueError("remaining_amount_raw must be a non-negative integer string")
+        if not sold_amount_raw.isdigit() or int(sold_amount_raw) <= 0:
+            raise ValueError("sold_amount_raw must be a positive integer string")
+        if not signature or len(signature) > 128:
+            raise ValueError("signature must contain 1–128 characters")
+        if confirmed_slot is not None and confirmed_slot < 0:
+            raise ValueError("confirmed_slot cannot be negative")
         values: dict[str, object] = {
             "token_amount_raw": remaining_amount_raw,
             "peak_value_usd": Decimal(0),
@@ -166,6 +175,19 @@ class SqlPositionRepository:
         if initials_recovered:
             values["initials_recovered"] = True
         async with self._sessions() as session, session.begin():
+            position = await session.scalar(
+                select(Position).where(
+                    Position.position_key == position_key,
+                    Position.status == "open",
+                    Position.pending_action_key == action_key,
+                )
+            )
+            if (
+                position is None
+                or position.pending_action is None
+                or position.pending_sell_fraction is None
+            ):
+                raise LookupError("Position exit reservation is missing or no longer owned")
             result = await session.execute(
                 update(Position)
                 .where(
@@ -177,6 +199,28 @@ class SqlPositionRepository:
             )
             if result.rowcount != 1:
                 raise LookupError("Position exit reservation is missing or no longer owned")
+            session.add(
+                AutoProtectExitEvent(
+                    action_key=action_key,
+                    position_key=position_key,
+                    user_id=position.user_id,
+                    action=position.pending_action,
+                    sell_fraction=position.pending_sell_fraction,
+                    signature=signature,
+                    sold_amount_raw=sold_amount_raw,
+                    remaining_amount_raw=remaining_amount_raw,
+                    confirmed_slot=confirmed_slot,
+                )
+            )
+
+    async def list_exit_events(self, position_key: str) -> list[AutoProtectExitEvent]:
+        async with self._sessions() as session:
+            result = await session.execute(
+                select(AutoProtectExitEvent)
+                .where(AutoProtectExitEvent.position_key == position_key)
+                .order_by(AutoProtectExitEvent.created_at.asc(), AutoProtectExitEvent.id.asc())
+            )
+            return list(result.scalars().all())
 
     async def clear_pending_for_manual_trade(
         self, position_key: str, *, remaining_amount_raw: str, closed: bool
