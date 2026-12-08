@@ -76,3 +76,79 @@ class PrivyKeychainTransactionSigner:
         except (binascii.Error, ValueError) as exc:
             raise PrivySigningError("Privy signer returned invalid transaction encoding") from exc
         return encoded
+
+
+AuthorizationContextResolver = Callable[[str], Any]
+SignerCreator = Callable[[Any], Awaitable[Any]]
+
+
+class SqlPrivySignerFactory:
+    """Resolve a Privy signer only for an active wallet persisted by GUARDX.
+
+    Authorization context is injected by the deployment (for example, a
+    hardware-backed sign function); it is never loaded from ordinary app config.
+    """
+
+    def __init__(
+        self,
+        wallet_repository: Any,
+        app_id: str,
+        app_secret: str,
+        *,
+        authorization_context_resolver: AuthorizationContextResolver | None = None,
+        signer_creator: SignerCreator | None = None,
+    ) -> None:
+        if not app_id or not app_secret:
+            raise ValueError("Privy app credentials are required")
+        self._wallet_repository = wallet_repository
+        self._app_id = app_id
+        self._app_secret = app_secret
+        self._authorization_context_resolver = authorization_context_resolver
+        self._signer_creator = signer_creator or self._create_keychain_signer
+
+    async def _get_active_wallet(self, wallet_id: str) -> Any:
+        if not wallet_id:
+            raise ValueError("wallet_id is required")
+        wallet = await self._wallet_repository.get_by_provider_wallet_id(wallet_id)
+        if wallet is None or wallet.status != "active":
+            raise PrivySigningError("Privy wallet is not an active persisted GUARDX wallet")
+        if wallet.provider_wallet_id != wallet_id or not wallet.address:
+            raise PrivySigningError("Persisted wallet identity is incomplete or inconsistent")
+        return wallet
+
+    async def resolve_address(self, wallet_id: str) -> str:
+        wallet = await self._get_active_wallet(wallet_id)
+        return wallet.address
+
+    async def resolve_signer(self, wallet_id: str) -> Any:
+        await self._get_active_wallet(wallet_id)
+        authorization_context = (
+            self._authorization_context_resolver(wallet_id)
+            if self._authorization_context_resolver is not None
+            else None
+        )
+        from solana_keychain.privy import PrivySignerConfig
+
+        config = PrivySignerConfig(
+            app_id=self._app_id,
+            app_secret=self._app_secret,
+            wallet_id=wallet_id,
+            authorization_context=authorization_context,
+        )
+        try:
+            return await self._signer_creator(config)
+        except Exception as exc:
+            raise PrivySigningError("Could not initialize the configured Privy signer") from exc
+
+    def build_transaction_signer(self) -> PrivyKeychainTransactionSigner:
+        """Return the signing protocol adapter used by Jupiter execution."""
+        return PrivyKeychainTransactionSigner(
+            signer_resolver=self.resolve_signer,
+            address_resolver=self.resolve_address,
+        )
+
+    @staticmethod
+    async def _create_keychain_signer(config: Any) -> Any:
+        from solana_keychain.privy import create_privy_signer
+
+        return await create_privy_signer(config)
