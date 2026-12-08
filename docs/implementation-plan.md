@@ -39,8 +39,10 @@ Trading fee; token-data provider; RPC provider; developer-sell threshold; operat
       durable reserved/submitted/confirmed/failed states.
 - [x] Add SQLite-backed repository tests; production must use PostgreSQL and reviewed migrations.
 - [x] Add a conservative reconciler for submitted/pending actions; ambiguous submissions are quarantined for manual review.
+- [x] Add a unique wallet reservation per Telegram user with a durable wallet-account repository.
+- [x] Add a read-only Jupiter Swap API v2 quote client with mocked HTTP tests.
 - [x] Add Alembic migration infrastructure and an initial PostgreSQL trade-action ledger migration.
-- [ ] Implement and verify Privy, Jupiter Swap API v2, and Solana RPC adapters.
+- [ ] Implement Privy wallet creation and signing; Jupiter transaction signing/execution; and Solana RPC adapter.
 - [ ] Complete balance/rent/priority-fee/withdrawal checks and tiny-value mainnet verification.
 
 See [Phase 1 trade safety](phase-1-trade-safety.md) for the required execution boundary and
