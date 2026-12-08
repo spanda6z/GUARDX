@@ -5,7 +5,6 @@ import pytest
 
 from app.providers.jupiter_swap import JupiterApiError, JupiterV2SwapProvider
 
-
 UNSIGNED = base64.b64encode(b"unsigned-versioned-transaction").decode()
 SIGNED = base64.b64encode(b"signed-versioned-transaction").decode()
 
