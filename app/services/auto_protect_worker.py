@@ -55,13 +55,8 @@ class AutoProtectExitWorker:
         *,
         position_key: str,
         action_key: str,
-        action: ProtectAction,
-        sell_fraction: Decimal,
         slippage_bps: int,
     ) -> AutoProtectExecutionResult:
-        if not Decimal(0) < sell_fraction <= Decimal(1):
-            raise ValueError("sell_fraction must be greater than zero and at most one")
-
         position = await self._positions.get(position_key)
         if position is None or position.status != "open":
             raise LookupError("Open position not found")
@@ -69,6 +64,15 @@ class AutoProtectExitWorker:
             raise LookupError("This worker does not own the position exit reservation")
         if not position.auto_protect_enabled:
             raise ValueError("Auto-Protect is not enabled for this position")
+        if position.pending_action is None or position.pending_sell_fraction is None:
+            raise LookupError("Reserved Auto-Protect decision is missing")
+        try:
+            action = ProtectAction(position.pending_action)
+        except ValueError as exc:
+            raise ValueError("Reserved Auto-Protect action is invalid") from exc
+        sell_fraction = position.pending_sell_fraction
+        if not Decimal(0) < sell_fraction <= Decimal(1):
+            raise ValueError("Reserved Auto-Protect sell fraction is invalid")
 
         wallet = await self._wallets.get_for_user(position.user_id)
         if wallet is None or wallet.status != "active" or not wallet.provider_wallet_id or not wallet.address:
