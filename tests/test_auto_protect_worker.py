@@ -7,7 +7,6 @@ from app.db.models import Base
 from app.db.position_repository import SqlPositionRepository
 from app.db.wallet_repository import SqlWalletRepository
 from app.providers.contracts import Wallet
-from app.services.auto_protect import ProtectAction
 from app.services.auto_protect_worker import AutoProtectExitWorker
 from app.services.trading import TradeResult
 
@@ -44,7 +43,7 @@ async def repositories():
 
 
 @pytest.mark.asyncio
-async def test_worker_executes_reserved_partial_exit_and_settles_from_chain(repositories):
+async def test_worker_executes_persisted_partial_exit_and_settles_from_chain(repositories):
     positions, wallets = repositories
     await wallets.reserve_for_user("telegram-user")
     await wallets.attach_provider_wallet(
@@ -59,7 +58,12 @@ async def test_worker_executes_reserved_partial_exit_and_settles_from_chain(repo
         cost_basis_usd=Decimal(100),
     )
     await positions.set_auto_protect("worker-position", True)
-    assert await positions.reserve_exit(\n        "worker-position",\n        "recover-action",\n        action="recover_initials",\n        sell_fraction=Decimal("0.5"),\n    )
+    assert await positions.reserve_exit(
+        "worker-position",
+        "recover-action",
+        action="recover_initials",
+        sell_fraction=Decimal("0.5"),
+    )
 
     trader = FakeTrader()
     balances = FakeBalances([10000, 5000])
@@ -72,8 +76,6 @@ async def test_worker_executes_reserved_partial_exit_and_settles_from_chain(repo
     result = await worker.execute_reserved(
         position_key="worker-position",
         action_key="recover-action",
-        action=ProtectAction.RECOVER_INITIALS,
-        sell_fraction=Decimal("0.5"),
         slippage_bps=50,
     )
 
@@ -88,6 +90,8 @@ async def test_worker_executes_reserved_partial_exit_and_settles_from_chain(repo
     assert position.token_amount_raw == "5000"
     assert position.initials_recovered is True
     assert position.pending_action_key is None
+    assert position.pending_action is None
+    assert position.pending_sell_fraction is None
 
 
 @pytest.mark.asyncio
@@ -118,8 +122,6 @@ async def test_worker_refuses_unowned_reservation_without_submitting(repositorie
         await worker.execute_reserved(
             position_key="unowned-position",
             action_key="not-reserved",
-            action=ProtectAction.STOP_LOSS,
-            sell_fraction=Decimal(1),
             slippage_bps=50,
         )
     assert trader.requests == []
@@ -136,7 +138,12 @@ async def test_exit_settlement_requires_matching_pending_action(repositories):
         cost_basis_usd=Decimal(10),
     )
     await positions.set_auto_protect("settle-position", True)
-    assert await positions.reserve_exit(\n        "settle-position",\n        "correct-action",\n        action="stop_loss",\n        sell_fraction=Decimal(1),\n    )
+    assert await positions.reserve_exit(
+        "settle-position",
+        "correct-action",
+        action="stop_loss",
+        sell_fraction=Decimal(1),
+    )
 
     with pytest.raises(LookupError, match="reservation"):
         await positions.settle_reserved_exit(
@@ -149,3 +156,54 @@ async def test_exit_settlement_requires_matching_pending_action(repositories):
     assert position is not None
     assert position.pending_action_key == "correct-action"
     assert position.token_amount_raw == "100"
+
+
+@pytest.mark.asyncio
+async def test_worker_keeps_lock_when_post_trade_balance_refresh_fails(repositories):
+    positions, wallets = repositories
+    await wallets.reserve_for_user("telegram-user")
+    await wallets.attach_provider_wallet(
+        "telegram-user",
+        Wallet(address="OwnerAddress", provider_wallet_id="privy-wallet"),
+    )
+    await positions.create_position(
+        position_key="ambiguous-position",
+        user_id="telegram-user",
+        token_mint="TokenMint",
+        token_amount_raw="10000",
+        cost_basis_usd=Decimal(100),
+    )
+    await positions.set_auto_protect("ambiguous-position", True)
+    assert await positions.reserve_exit(
+        "ambiguous-position",
+        "ambiguous-action",
+        action="stop_loss",
+        sell_fraction=Decimal(1),
+    )
+
+    class FailingPostTradeBalances:
+        def __init__(self):
+            self.calls = 0
+
+        async def get_token_balance_raw(self, owner_address, token_mint):
+            self.calls += 1
+            if self.calls == 1:
+                return 10000
+            raise RuntimeError("RPC unavailable after finalized trade")
+
+    worker = AutoProtectExitWorker(
+        positions=positions,
+        wallets=wallets,
+        trader=FakeTrader(),
+        balances=FailingPostTradeBalances(),
+    )
+    with pytest.raises(RuntimeError, match="RPC unavailable"):
+        await worker.execute_reserved(
+            position_key="ambiguous-position",
+            action_key="ambiguous-action",
+            slippage_bps=50,
+        )
+    position = await positions.get("ambiguous-position")
+    assert position is not None
+    assert position.pending_action_key == "ambiguous-action"
+    assert position.token_amount_raw == "10000"
