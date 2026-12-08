@@ -7,7 +7,7 @@ post-trade on-chain balance refresh succeeds.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from decimal import Decimal, ROUND_DOWN
+from decimal import ROUND_DOWN, Decimal
 from typing import Protocol
 
 from app.db.position_repository import SqlPositionRepository
