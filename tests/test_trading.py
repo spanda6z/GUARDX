@@ -51,6 +51,7 @@ def request(**overrides):
     values = {
         "user_id": "tg-user-1",
         "wallet_id": "wallet-1",
+        "wallet_address": "WalletPubKey1111111111111111111111111111111",
         "input_mint": "So11111111111111111111111111111111111111112",
         "output_mint": "TokenMint",
         "input_amount": 100,
