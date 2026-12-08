@@ -93,9 +93,20 @@ class SqlPositionRepository:
             },
         )
 
-    async def reserve_exit(self, position_key: str, action_key: str) -> bool:
+    async def reserve_exit(
+        self,
+        position_key: str,
+        action_key: str,
+        *,
+        action: str,
+        sell_fraction: Decimal,
+    ) -> bool:
         if not action_key or len(action_key) > 128:
             raise ValueError("action_key must contain 1–128 characters")
+        if not action or len(action) > 32:
+            raise ValueError("action must contain 1–32 characters")
+        if not Decimal(0) < sell_fraction <= Decimal(1):
+            raise ValueError("sell_fraction must be greater than zero and at most one")
         async with self._sessions() as session, session.begin():
             result = await session.execute(
                 update(Position)
@@ -105,14 +116,14 @@ class SqlPositionRepository:
                     Position.pending_action_key.is_(None),
                     Position.auto_protect_enabled.is_(True),
                 )
-                .values(pending_action_key=action_key)
+                .values(\n                    pending_action_key=action_key,\n                    pending_action=action,\n                    pending_sell_fraction=sell_fraction,\n                )
             )
             return result.rowcount == 1
 
     async def mark_initials_recovered(self, position_key: str) -> None:
         await self._update(
             position_key,
-            {"initials_recovered": True, "pending_action_key": None},
+            {\n                "initials_recovered": True,\n                "pending_action_key": None,\n                "pending_action": None,\n                "pending_sell_fraction": None,\n            },
         )
 
     async def finish_exit(
@@ -126,6 +137,8 @@ class SqlPositionRepository:
                 "token_amount_raw": remaining_amount_raw,
                 "status": "closed" if closed else "open",
                 "pending_action_key": None,
+                "pending_action": None,
+                "pending_sell_fraction": None,
             },
         )
 
@@ -147,6 +160,8 @@ class SqlPositionRepository:
             "token_amount_raw": remaining_amount_raw,
             "status": "closed" if closed else "open",
             "pending_action_key": None,
+            "pending_action": None,
+            "pending_sell_fraction": None,
         }
         if initials_recovered:
             values["initials_recovered"] = True
