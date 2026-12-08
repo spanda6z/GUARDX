@@ -19,16 +19,16 @@ encryption key can expose wallet funds.
 
 ## Import safety
 
-The vault supports importing a base58-encoded 64-byte Solana secret key, but
-only from a trusted authenticated import channel. Do not paste a private key
-or seed phrase into a Telegram chat. Telegram is not an appropriate secret
-entry channel. A separate HTTPS import page with authenticated short-lived
-sessions and strict no-logging/no-analytics controls is required before
-enabling user imports.
+A base58-encoded 64-byte Solana secret key can be imported by the vault
+primitive, but the Telegram bot intentionally does not accept private keys.
+A secure HTTPS import page with authenticated short-lived sessions, strict
+no-logging/no-analytics controls, CSRF protection, rate limits, and a
+one-time confirmation must be implemented and reviewed before imports are
+enabled. Do not paste a private key or seed phrase into a Telegram chat.
 
 ## Operational gates
 
-- Run reviewed Alembic migrations before using encrypted wallet columns.
+- Railway startup applies reviewed Alembic migrations before launching the bot.
 - Set WALLET_ENCRYPTION_KEY before enabling wallet creation or import.
 - Back up the encryption key separately from the database. Losing it makes
   encrypted wallets unrecoverable; exposing it can compromise every wallet.
