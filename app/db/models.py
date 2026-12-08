@@ -74,6 +74,10 @@ class Position(Base):
     auto_protect_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     status: Mapped[str] = mapped_column(String(24), nullable=False, default="open")
     pending_action_key: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    pending_action: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    pending_sell_fraction: Mapped[Decimal | None] = mapped_column(
+        Numeric(38, 18), nullable=True
+    )
     opened_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
