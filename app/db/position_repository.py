@@ -124,17 +124,6 @@ class SqlPositionRepository:
             )
             return result.rowcount == 1
 
-    async def mark_initials_recovered(self, position_key: str) -> None:
-        await self._update(
-            position_key,
-            {
-                "initials_recovered": True,
-                "pending_action_key": None,
-                "pending_action": None,
-                "pending_sell_fraction": None,
-            },
-        )
-
     async def finish_exit(
         self, position_key: str, *, remaining_amount_raw: str, closed: bool
     ) -> None:
