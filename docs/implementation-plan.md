@@ -19,7 +19,7 @@
 
 - [x] Persist wallet identities and trade-action lifecycle.
 - [x] Add a durable position model/repository for raw token quantities, USD cost basis, peak executable value, recovery state, opt-in state and pending exits.
-- [x] Add a migration and SQLite repository tests for persistence, exclusive exit reservation and manual-trade updates.
+- [x] Add migrations and SQLite repository tests for persistence, exclusive exit reservation, decision-bound locks and manual-trade updates.
 - [ ] Populate positions exclusively from verified fills and on-chain token balances; current repository accepts trusted inputs and does not yet prove their provenance.
 - [ ] Reconcile position quantities and cost basis against on-chain transaction history.
 - [ ] Verify restart recovery and manual trade adjustments.
@@ -37,7 +37,8 @@
 - [ ] Persist immutable Auto-Protect decision/exit history.
 - [x] Add a coordinator that evaluates quote-derived executable USD values and atomically reserves an exit on an opted-in open position.
 - [x] Prevent overlapping automated exits with a persisted pending-action lock.
-- [x] Add an exit worker that checks the durable reservation, active wallet, finalized token balance, and delegates sell execution to the guarded trade executor.
+- [x] Persist the selected exit action and sell fraction inside the durable reservation; workers cannot substitute a different decision.
+- [x] Add an exit worker that checks the decision-bound reservation, active wallet, finalized token balance, and delegates sell execution to the guarded trade executor.
 - [x] Add finalized SPL token-balance aggregation and atomic settlement keyed to the reserved action.
 - [x] Keep the pending lock when trade outcome or post-trade balance is ambiguous; do not blindly retry.
 - [ ] Add a scheduled monitor, fresh executable-quote provider, result notifications and operational alerting.
