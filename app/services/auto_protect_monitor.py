@@ -10,6 +10,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
+from typing import Protocol
 from uuid import uuid4
 
 from app.db.position_repository import SqlPositionRepository
@@ -17,9 +18,9 @@ from app.db.wallet_repository import SqlWalletRepository
 from app.providers.contracts import SwapProvider, SwapQuote
 from app.services.auto_protect_coordinator import AutoProtectCoordinator
 from app.services.auto_protect_worker import (
+    WRAPPED_SOL_MINT,
     AutoProtectExitWorker,
     TokenBalanceReader,
-    WRAPPED_SOL_MINT,
 )
 
 LAMPORTS_PER_SOL = Decimal(1_000_000_000)
