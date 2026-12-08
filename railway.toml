@@ -1,7 +1,7 @@
 [build]
-buildCommand = "pip install ."
+buildCommand = "python -m pip install --target=/app/vendor ."
 
 [deploy]
-startCommand = "python -m app.main"
+startCommand = "PYTHONPATH=/app/vendor python -m app.main"
 restartPolicyType = "ON_FAILURE"
 restartPolicyMaxRetries = 10
