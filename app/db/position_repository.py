@@ -1,0 +1,137 @@
+from decimal import Decimal
+
+from sqlalchemy import case, select, update
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from app.db.models import Position
+
+
+class SqlPositionRepository:
+    """Durable position and Auto-Protect state storage."""
+
+    def __init__(self, sessions: async_sessionmaker[AsyncSession]) -> None:
+        self._sessions = sessions
+
+    async def create_position(
+        self,
+        *,
+        position_key: str,
+        user_id: str,
+        token_mint: str,
+        token_amount_raw: str,
+        cost_basis_usd: Decimal,
+        opened_at=None,
+    ) -> bool:
+        if not position_key or len(position_key) > 128:
+            raise ValueError("position_key must contain 1–128 characters")
+        if not user_id or len(user_id) > 128:
+            raise ValueError("user_id must contain 1–128 characters")
+        if not token_mint or len(token_mint) > 64:
+            raise ValueError("token_mint must contain 1–64 characters")
+        if not token_amount_raw.isdigit() or int(token_amount_raw) <= 0:
+            raise ValueError("token_amount_raw must be a positive integer string")
+        if cost_basis_usd <= 0:
+            raise ValueError("cost_basis_usd must be greater than zero")
+        try:
+            async with self._sessions() as session:
+                async with session.begin():
+                    session.add(Position(
+                        position_key=position_key,
+                        user_id=user_id,
+                        token_mint=token_mint,
+                        token_amount_raw=token_amount_raw,
+                        cost_basis_usd=cost_basis_usd,
+                        peak_value_usd=Decimal("0"),
+                        opened_at=opened_at,
+                        status="open",
+                    ))
+                    await session.flush()
+            return True
+        except IntegrityError:
+            return False
+
+    async def get(self, position_key: str) -> Position | None:
+        async with self._sessions() as session:
+            result = await session.execute(
+                select(Position).where(Position.position_key == position_key)
+            )
+            return result.scalar_one_or_none()
+
+    async def list_open(self, *, user_id: str | None = None, limit: int = 100) -> list[Position]:
+        if not 1 <= limit <= 1000:
+            raise ValueError("limit must be between 1 and 1000")
+        statement = select(Position).where(Position.status == "open")
+        if user_id is not None:
+            statement = statement.where(Position.user_id == user_id)
+        statement = statement.order_by(Position.opened_at.asc(), Position.id.asc()).limit(limit)
+        async with self._sessions() as session:
+            result = await session.execute(statement)
+            return list(result.scalars().all())
+
+    async def set_auto_protect(self, position_key: str, enabled: bool) -> None:
+        await self._update(position_key, {"auto_protect_enabled": enabled})
+
+    async def update_executable_peak(self, position_key: str, value_usd: Decimal) -> None:
+        if value_usd < 0:
+            raise ValueError("value_usd cannot be negative")
+        await self._update(
+            position_key,
+            {"peak_value_usd": case(
+                (Position.peak_value_usd < value_usd, value_usd),
+                else_=Position.peak_value_usd,
+            )},
+        )
+
+    async def reserve_exit(self, position_key: str, action_key: str) -> bool:
+        if not action_key or len(action_key) > 128:
+            raise ValueError("action_key must contain 1–128 characters")
+        async with self._sessions() as session:
+            async with session.begin():
+                result = await session.execute(
+                    update(Position)
+                    .where(
+                        Position.position_key == position_key,
+                        Position.status == "open",
+                        Position.pending_action_key.is_(None),
+                        Position.auto_protect_enabled.is_(True),
+                    )
+                    .values(pending_action_key=action_key)
+                )
+                return result.rowcount == 1
+
+    async def mark_initials_recovered(self, position_key: str) -> None:
+        await self._update(position_key, {"initials_recovered": True, "pending_action_key": None})
+
+    async def finish_exit(
+        self, position_key: str, *, remaining_amount_raw: str, closed: bool
+    ) -> None:
+        if not remaining_amount_raw.isdigit():
+            raise ValueError("remaining_amount_raw must be a non-negative integer string")
+        await self._update(
+            position_key,
+            {
+                "token_amount_raw": remaining_amount_raw,
+                "status": "closed" if closed else "open",
+                "pending_action_key": None,
+            },
+        )
+
+    async def clear_pending_for_manual_trade(
+        self, position_key: str, *, remaining_amount_raw: str, closed: bool
+    ) -> None:
+        """Refresh a position after a separately verified manual trade."""
+        await self.finish_exit(
+            position_key, remaining_amount_raw=remaining_amount_raw, closed=closed
+        )
+
+    async def _update(self, position_key: str, values: dict[str, object]) -> None:
+        async with self._sessions() as session:
+            async with session.begin():
+                result = await session.execute(
+                    update(Position)
+                    .where(Position.position_key == position_key)
+                    .values(**values)
+                )
+                if result.rowcount != 1:
+                    raise LookupError(f"Unknown position: {position_key}")
