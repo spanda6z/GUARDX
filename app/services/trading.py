@@ -28,7 +28,7 @@ class TradePolicy:
     mainnet_enabled: bool = False
     max_input_amount: int = 0
     max_slippage_bps: int = 100
-    max_price_impact_pct: Decimal = Decimal("3")
+    max_price_impact_pct: Decimal = Decimal(3)
 
 
 @dataclass(frozen=True)
@@ -93,9 +93,9 @@ class TradeExecutor:
                 request.action_key, submitted.signature, status.slot
             )
             return TradeResult(submitted.signature, True, status.slot)
-        except TradeRejected:
+        except TradeRejected:  # noqa: TRY203
             raise
-        except Exception:
+        except Exception:  # noqa: TRY203
             # Do not release the idempotency reservation after an uncertain provider result.
             # A reconciler must inspect the action/signature before any retry.
             raise

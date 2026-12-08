@@ -1,5 +1,4 @@
 from datetime import datetime
-from typing import Optional
 
 from sqlalchemy import DateTime, Integer, String, func
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
@@ -16,9 +15,9 @@ class TradeAction(Base):
     action_key: Mapped[str] = mapped_column(String(128), unique=True, nullable=False)
     user_id: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
     status: Mapped[str] = mapped_column(String(24), nullable=False, default="reserved")
-    signature: Mapped[Optional[str]] = mapped_column(String(128), nullable=True)
+    signature: Mapped[str | None] = mapped_column(String(128), nullable=True)
     error: Mapped[Optional[str]] = mapped_column(String(1000), nullable=True)
-    slot: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    slot: Mapped[int | None] = mapped_column(Integer, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )

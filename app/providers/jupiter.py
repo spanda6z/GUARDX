@@ -68,7 +68,7 @@ class JupiterV2QuoteClient:
             raise JupiterApiError("Jupiter returned a negative price impact")
 
         # Jupiter expresses priceImpactPct as a decimal fraction; GUARDX policy stores percent.
-        impact_percent = impact_fraction * Decimal("100")
+        impact_percent = impact_fraction * Decimal(100)
         return SwapQuote(
             input_mint=input_mint,
             output_mint=output_mint,

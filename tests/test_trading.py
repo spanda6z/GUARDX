@@ -48,16 +48,16 @@ class FakeChain:
 
 
 def request(**overrides):
-    values = dict(
-        user_id="tg-user-1",
-        wallet_id="wallet-1",
-        input_mint="So11111111111111111111111111111111111111112",
-        output_mint="TokenMint",
-        input_amount=100,
-        slippage_bps=50,
-        action_key="unique-action",
-        user_confirmed=True,
-    )
+    values = {
+        "user_id": "tg-user-1",
+        "wallet_id": "wallet-1",
+        "input_mint": "So11111111111111111111111111111111111111112",
+        "output_mint": "TokenMint",
+        "input_amount": 100,
+        "slippage_bps": 50,
+        "action_key": "unique-action",
+        "user_confirmed": True,
+    }
     values.update(overrides)
     return TradeRequest(**values)
 

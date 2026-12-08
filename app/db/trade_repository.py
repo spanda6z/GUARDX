@@ -17,7 +17,7 @@ class SqlTradeRepository:
         if not user_id or len(user_id) > 128:
             raise ValueError("user_id must contain 1–128 characters")
         try:
-            async with self._sessions() as session:
+            async with self._sessions() as session:  # noqa: SIM117
                 async with session.begin():
                     session.add(
                         TradeAction(action_key=action_key, user_id=user_id, status="reserved")
@@ -49,7 +49,7 @@ class SqlTradeRepository:
         )
 
     async def _update(self, action_key: str, values: dict[str, object]) -> None:
-        async with self._sessions() as session:
+        async with self._sessions() as session:  # noqa: SIM117
             async with session.begin():
                 result = await session.execute(
                     update(TradeAction)

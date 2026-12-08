@@ -2,8 +2,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from app.services.reconciliation import TradeReconciler
 from app.providers.contracts import TransactionStatus
+from app.services.reconciliation import TradeReconciler
 
 
 class FakeRepository:

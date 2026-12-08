@@ -59,7 +59,7 @@ class TradeReconciler:
 
             try:
                 status = await self._chain.get_transaction_status(action.signature)
-            except Exception:
+            except Exception:  # noqa: BLE001 - RPC outages must leave the action unresolved.
                 # RPC failure is not evidence of transaction failure.
                 still_pending += 1
                 continue

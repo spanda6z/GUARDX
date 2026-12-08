@@ -1,7 +1,7 @@
 """Create durable trade action ledger."""
 
-from alembic import op
 import sqlalchemy as sa
+from alembic import op
 
 revision = "0001_trade_actions"
 down_revision = None

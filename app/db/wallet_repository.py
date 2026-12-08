@@ -16,7 +16,7 @@ class SqlWalletRepository:
         if not user_id or len(user_id) > 128:
             raise ValueError("user_id must contain 1–128 characters")
         try:
-            async with self._sessions() as session:
+            async with self._sessions() as session:  # noqa: SIM117
                 async with session.begin():
                     session.add(WalletAccount(user_id=user_id, status="provisioning"))
                     await session.flush()
@@ -25,7 +25,7 @@ class SqlWalletRepository:
             return False
 
     async def attach_provider_wallet(self, user_id: str, wallet: Wallet) -> None:
-        async with self._sessions() as session:
+        async with self._sessions() as session:  # noqa: SIM117
             async with session.begin():
                 result = await session.execute(
                     update(WalletAccount)
