@@ -126,6 +126,9 @@ class AutoProtectExitWorker:
             remaining_amount_raw=str(remaining),
             closed=closed,
             initials_recovered=action == ProtectAction.RECOVER_INITIALS,
+            signature=trade.signature,
+            sold_amount_raw=str(amount),
+            confirmed_slot=trade.slot,
         )
         return AutoProtectExecutionResult(
             trade=trade,
