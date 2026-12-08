@@ -85,3 +85,23 @@ class Position(Base):
         DateTime(timezone=True), server_default=func.now(),
         onupdate=func.now(), nullable=False
     )
+
+
+class AutoProtectExitEvent(Base):
+    """Immutable audit record for a finalized automated exit."""
+
+    __tablename__ = "auto_protect_exit_events"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    action_key: Mapped[str] = mapped_column(String(128), unique=True, nullable=False)
+    position_key: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
+    user_id: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
+    action: Mapped[str] = mapped_column(String(32), nullable=False)
+    sell_fraction: Mapped[Decimal] = mapped_column(Numeric(38, 18), nullable=False)
+    signature: Mapped[str] = mapped_column(String(128), nullable=False)
+    sold_amount_raw: Mapped[str] = mapped_column(String(100), nullable=False)
+    remaining_amount_raw: Mapped[str] = mapped_column(String(100), nullable=False)
+    confirmed_slot: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
