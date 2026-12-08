@@ -1,9 +1,9 @@
 # Phase 1 — trade safety boundary
 
-The repository now contains provider contracts, guarded trade orchestration, a SQL-backed
-idempotency repository, and a conservative reconciliation service. It does **not** yet
-connect to Privy, Jupiter, Telegram trading flows, or a Solana RPC endpoint, and it cannot
-send a real transaction by itself.
+The repository now contains provider contracts, guarded trade orchestration, SQL-backed
+trade and wallet repositories, PostgreSQL migration scaffolding, and conservative transaction
+reconciliation. A read-only Jupiter Swap API v2 quote client is implemented. Privy wallet
+creation/signing, Jupiter transaction execution, and Solana RPC integration remain unimplemented.
 
 ## Execution sequence
 
@@ -32,11 +32,11 @@ send a real transaction by itself.
 
 - Implement and validate Privy wallet creation/signing with provider-managed authorization;
   never export private keys or log secrets.
-- Implement Jupiter Swap API v2 quote and swap transaction handling.
+- Complete Jupiter Swap API v2 transaction handling: signing/managed execution is not yet implemented.
 - Implement and test Solana RPC transaction confirmation/reconciliation across timeouts,
   dropped transactions, and provider disagreement.
 - Add token-account/rent/priority-fee checks, SOL reserve checks, and withdrawal safeguards.
-- Verify wallet ownership mapping and one-wallet-per-Telegram-user with database constraints.
+- Verify wallet ownership mapping and one-wallet-per-Telegram-user with database constraints; a unique wallet reservation model is now present.
 - Add reviewed PostgreSQL migrations, provider contract tests, and tiny-value mainnet tests
   after explicit operator review.
 - Keep the production pause switch enabled until all release gates pass.
