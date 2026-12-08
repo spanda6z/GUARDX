@@ -77,7 +77,9 @@ class AutoProtectExitWorker:
         chain_balance = await self._balances.get_token_balance_raw(
             wallet.address, position.token_mint
         )
-        if chain_balance <= 0:
+        if chain_balance < 0:
+            raise ValueError("Token balance reader returned a negative balance")
+        if chain_balance == 0:
             raise ValueError("On-chain token balance is empty; reconcile the position manually")
 
         # Never sell more than either the finalized chain balance or the
