@@ -51,8 +51,8 @@ async def test_peak_value_only_moves_up_and_exit_reservation_is_exclusive(reposi
         cost_basis_usd=Decimal(10),
     )
     await repository.set_auto_protect("pos-2", True)
-    assert await repository.reserve_exit("pos-2", "exit-1") is True
-    assert await repository.reserve_exit("pos-2", "exit-2") is False
+    assert await repository.reserve_exit(\n        "pos-2", "exit-1", action="stop_loss", sell_fraction=Decimal(1)\n    ) is True
+    assert await repository.reserve_exit(\n        "pos-2", "exit-2", action="stop_loss", sell_fraction=Decimal(1)\n    ) is False
     await repository.update_executable_peak("pos-2", Decimal(30))
     await repository.update_executable_peak("pos-2", Decimal(20))
     position = await repository.get("pos-2")
@@ -71,7 +71,7 @@ async def test_verified_initial_recovery_and_partial_exit_clear_pending(reposito
         cost_basis_usd=Decimal(50),
     )
     await repository.set_auto_protect("pos-3", True)
-    assert await repository.reserve_exit("pos-3", "recover-1")
+    assert await repository.reserve_exit(\n        "pos-3", "recover-1", action="recover_initials", sell_fraction=Decimal("0.5")\n    )
     await repository.mark_initials_recovered("pos-3")
     position = await repository.get("pos-3")
     assert position is not None
