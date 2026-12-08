@@ -22,6 +22,9 @@ async def test_wallet_reservation_is_unique_per_user():
     assert wallet is not None
     assert wallet.status == "active"
     assert wallet.address == "SolanaAddress"
+    by_provider_id = await repo.get_by_provider_wallet_id("privy-wallet-1")
+    assert by_provider_id is not None
+    assert by_provider_id.user_id == "telegram-user-1"
 
     await engine.dispose()
 
