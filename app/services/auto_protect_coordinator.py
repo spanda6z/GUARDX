@@ -77,5 +77,10 @@ class AutoProtectCoordinator:
         if decision.action == ProtectAction.HOLD:
             return ReservedProtectDecision(position_key, decision, False)
 
-        reserved = await self._positions.reserve_exit(position_key, action_key)
+        reserved = await self._positions.reserve_exit(
+            position_key,
+            action_key,
+            action=decision.action.value,
+            sell_fraction=decision.sell_fraction,
+        )
         return ReservedProtectDecision(position_key, decision, reserved)
