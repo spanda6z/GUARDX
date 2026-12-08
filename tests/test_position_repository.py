@@ -125,3 +125,46 @@ async def test_invalid_position_inputs_are_rejected(repository):
         )
     with pytest.raises(LookupError, match="Unknown position"):
         await repository.update_executable_peak("missing", Decimal(1))
+
+@pytest.mark.asyncio
+async def test_manual_trade_cannot_clear_an_active_auto_protect_reservation(repository):
+    await repository.create_position(
+        position_key="manual-race",
+        user_id="telegram-race",
+        token_mint="MintRace",
+        token_amount_raw="1000",
+        cost_basis_usd=Decimal(10),
+    )
+    await repository.set_auto_protect("manual-race", True)
+    assert await repository.reserve_exit(
+        "manual-race",
+        "pending-auto-exit",
+        action="stop_loss",
+        sell_fraction=Decimal(1),
+    )
+
+    with pytest.raises(RuntimeError, match="reconcile the reserved action"):
+        await repository.clear_pending_for_manual_trade(
+            "manual-race", remaining_amount_raw="0", closed=True
+        )
+
+    position = await repository.get("manual-race")
+    assert position is not None
+    assert position.status == "open"
+    assert position.token_amount_raw == "1000"
+    assert position.pending_action_key == "pending-auto-exit"
+
+
+@pytest.mark.asyncio
+async def test_manual_trade_balance_must_match_closed_flag(repository):
+    await repository.create_position(
+        position_key="manual-invalid",
+        user_id="telegram-invalid",
+        token_mint="MintInvalid",
+        token_amount_raw="1000",
+        cost_basis_usd=Decimal(10),
+    )
+    with pytest.raises(ValueError, match="closed must match"):
+        await repository.clear_pending_for_manual_trade(
+            "manual-invalid", remaining_amount_raw="100", closed=True
+        )
