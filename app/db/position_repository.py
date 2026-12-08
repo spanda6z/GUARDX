@@ -1,3 +1,4 @@
+from datetime import datetime
 from decimal import Decimal
 
 from sqlalchemy import case, select, update
@@ -21,7 +22,7 @@ class SqlPositionRepository:
         token_mint: str,
         token_amount_raw: str,
         cost_basis_usd: Decimal,
-        opened_at=None,
+        opened_at: datetime | None = None,
     ) -> bool:
         if not position_key or len(position_key) > 128:
             raise ValueError("position_key must contain 1–128 characters")
@@ -35,19 +36,19 @@ class SqlPositionRepository:
             raise ValueError("cost_basis_usd must be greater than zero")
         try:
             async with self._sessions() as session, session.begin():
-            values = {
-                "position_key": position_key,
-                "user_id": user_id,
-                "token_mint": token_mint,
-                "token_amount_raw": token_amount_raw,
-                "cost_basis_usd": cost_basis_usd,
-                "peak_value_usd": Decimal(0),
-                "status": "open",
-            }
-            if opened_at is not None:
-                values["opened_at"] = opened_at
-            session.add(Position(**values))
-                    await session.flush()
+                values = {
+                    "position_key": position_key,
+                    "user_id": user_id,
+                    "token_mint": token_mint,
+                    "token_amount_raw": token_amount_raw,
+                    "cost_basis_usd": cost_basis_usd,
+                    "peak_value_usd": Decimal(0),
+                    "status": "open",
+                }
+                if opened_at is not None:
+                    values["opened_at"] = opened_at
+                session.add(Position(**values))
+                await session.flush()
             return True
         except IntegrityError:
             return False
@@ -59,13 +60,17 @@ class SqlPositionRepository:
             )
             return result.scalar_one_or_none()
 
-    async def list_open(self, *, user_id: str | None = None, limit: int = 100) -> list[Position]:
+    async def list_open(
+        self, *, user_id: str | None = None, limit: int = 100
+    ) -> list[Position]:
         if not 1 <= limit <= 1000:
             raise ValueError("limit must be between 1 and 1000")
         statement = select(Position).where(Position.status == "open")
         if user_id is not None:
             statement = statement.where(Position.user_id == user_id)
-        statement = statement.order_by(Position.opened_at.asc(), Position.id.asc()).limit(limit)
+        statement = statement.order_by(
+            Position.opened_at.asc(), Position.id.asc()
+        ).limit(limit)
         async with self._sessions() as session:
             result = await session.execute(statement)
             return list(result.scalars().all())
@@ -73,35 +78,42 @@ class SqlPositionRepository:
     async def set_auto_protect(self, position_key: str, enabled: bool) -> None:
         await self._update(position_key, {"auto_protect_enabled": enabled})
 
-    async def update_executable_peak(self, position_key: str, value_usd: Decimal) -> None:
+    async def update_executable_peak(
+        self, position_key: str, value_usd: Decimal
+    ) -> None:
         if value_usd < 0:
             raise ValueError("value_usd cannot be negative")
         await self._update(
             position_key,
-            {"peak_value_usd": case(
-                (Position.peak_value_usd < value_usd, value_usd),
-                else_=Position.peak_value_usd,
-            )},
+            {
+                "peak_value_usd": case(
+                    (Position.peak_value_usd < value_usd, value_usd),
+                    else_=Position.peak_value_usd,
+                )
+            },
         )
 
     async def reserve_exit(self, position_key: str, action_key: str) -> bool:
         if not action_key or len(action_key) > 128:
             raise ValueError("action_key must contain 1–128 characters")
         async with self._sessions() as session, session.begin():
-                result = await session.execute(
-                    update(Position)
-                    .where(
-                        Position.position_key == position_key,
-                        Position.status == "open",
-                        Position.pending_action_key.is_(None),
-                        Position.auto_protect_enabled.is_(True),
-                    )
-                    .values(pending_action_key=action_key)
+            result = await session.execute(
+                update(Position)
+                .where(
+                    Position.position_key == position_key,
+                    Position.status == "open",
+                    Position.pending_action_key.is_(None),
+                    Position.auto_protect_enabled.is_(True),
                 )
-                return result.rowcount == 1
+                .values(pending_action_key=action_key)
+            )
+            return result.rowcount == 1
 
     async def mark_initials_recovered(self, position_key: str) -> None:
-        await self._update(position_key, {"initials_recovered": True, "pending_action_key": None})
+        await self._update(
+            position_key,
+            {"initials_recovered": True, "pending_action_key": None},
+        )
 
     async def finish_exit(
         self, position_key: str, *, remaining_amount_raw: str, closed: bool
@@ -126,12 +138,11 @@ class SqlPositionRepository:
         )
 
     async def _update(self, position_key: str, values: dict[str, object]) -> None:
-        async with self._sessions() as session:
-            async with session.begin():
-                result = await session.execute(
-                    update(Position)
-                    .where(Position.position_key == position_key)
-                    .values(**values)
-                )
-                if result.rowcount != 1:
-                    raise LookupError(f"Unknown position: {position_key}")
+        async with self._sessions() as session, session.begin():
+            result = await session.execute(
+                update(Position)
+                .where(Position.position_key == position_key)
+                .values(**values)
+            )
+            if result.rowcount != 1:
+                raise LookupError(f"Unknown position: {position_key}")
