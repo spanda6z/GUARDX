@@ -91,14 +91,14 @@ class AutoProtectMonitorRunner:
                     )
             except asyncio.CancelledError:
                 raise
-            except Exception as exc:  # noqa: BLE001 - keep the scheduler alive after a bad pass.
+            except Exception as exc:
                 logger.exception("Auto-Protect monitor pass failed")
                 if self._on_error is not None:
                     try:
                         await self._on_error(exc)
                     except asyncio.CancelledError:
                         raise
-                    except Exception:  # noqa: BLE001 - alerting must not kill monitoring.
+                    except Exception:
                         logger.exception("Auto-Protect error callback failed")
 
             try:
