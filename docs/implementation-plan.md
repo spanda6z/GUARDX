@@ -35,8 +35,10 @@
 - [x] Add unit tests for each threshold, priority, disabled state and timestamp validation.
 - [x] Persist opt-in settings, recovery state, peak executable value and pending-exit reservation state.
 - [ ] Persist immutable Auto-Protect decision/exit history.
-- [ ] Feed the evaluator fresh executable sell quotes and verified token balances.
-- [ ] Lock positions while exits are pending; reconcile before retry; notify on every result.
+- [x] Add a coordinator that evaluates quote-derived executable USD values and atomically reserves an exit on an opted-in open position.
+- [x] Prevent overlapping automated exits with a persisted pending-action lock.
+- [ ] Connect the coordinator to verified token balances, refreshed sell quotes and the guarded transaction executor.
+- [ ] Reconcile pending submissions before retry; notify on every result.
 - [ ] Cancel or update rules after manual sells and prevent duplicate exit orders.
 
 The evaluator is not an automated trading worker. Its inputs must be based on executable sell quotes; it does not submit trades.
