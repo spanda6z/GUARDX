@@ -92,6 +92,14 @@ async def test_worker_executes_persisted_partial_exit_and_settles_from_chain(rep
     assert position.pending_action_key is None
     assert position.pending_action is None
     assert position.pending_sell_fraction is None
+    events = await positions.list_exit_events("worker-position")
+    assert len(events) == 1
+    assert events[0].action_key == "recover-action"
+    assert events[0].action == "recover_initials"
+    assert events[0].signature == "finalized-signature"
+    assert events[0].sold_amount_raw == "5000"
+    assert events[0].remaining_amount_raw == "5000"
+    assert events[0].confirmed_slot == 123
 
 
 @pytest.mark.asyncio
