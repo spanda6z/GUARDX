@@ -9,6 +9,7 @@ from __future__ import annotations
 import base64
 import binascii
 from collections.abc import Awaitable, Callable
+from dataclasses import dataclass, field
 from typing import Any
 
 
@@ -16,8 +17,19 @@ class PrivySigningError(RuntimeError):
     """A Privy wallet could not safely sign the requested transaction."""
 
 
+@dataclass(frozen=True)
+class PrivySignerConfiguration:
+    """Validated inputs passed to the configured Privy signer constructor."""
+
+    app_id: str
+    app_secret: str = field(repr=False)
+    wallet_id: str = ""
+    authorization_context: Any = field(default=None, repr=False)
+
+
 SignerResolver = Callable[[str], Awaitable[Any]]
 AddressResolver = Callable[[str], Awaitable[str]]
+SignerCreator = Callable[[PrivySignerConfiguration], Awaitable[Any]]
 
 
 class PrivyKeychainTransactionSigner:
@@ -79,9 +91,6 @@ class PrivyKeychainTransactionSigner:
 
 
 AuthorizationContextResolver = Callable[[str], Any]
-SignerCreator = Callable[[Any], Awaitable[Any]]
-
-
 class SqlPrivySignerFactory:
     """Resolve a Privy signer only for an active wallet persisted by GUARDX.
 
@@ -127,9 +136,7 @@ class SqlPrivySignerFactory:
             if self._authorization_context_resolver is not None
             else None
         )
-        from solana_keychain.privy import PrivySignerConfig
-
-        config = PrivySignerConfig(
+        config = PrivySignerConfiguration(
             app_id=self._app_id,
             app_secret=self._app_secret,
             wallet_id=wallet_id,
@@ -148,7 +155,13 @@ class SqlPrivySignerFactory:
         )
 
     @staticmethod
-    async def _create_keychain_signer(config: Any) -> Any:
-        from solana_keychain.privy import create_privy_signer
+    async def _create_keychain_signer(config: PrivySignerConfiguration) -> Any:
+        from solana_keychain.privy import PrivySignerConfig, create_privy_signer
 
-        return await create_privy_signer(config)
+        keychain_config = PrivySignerConfig(
+            app_id=config.app_id,
+            app_secret=config.app_secret,
+            wallet_id=config.wallet_id,
+            authorization_context=config.authorization_context,
+        )
+        return await create_privy_signer(keychain_config)
