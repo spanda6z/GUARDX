@@ -135,7 +135,6 @@ async def test_sql_factory_builds_keychain_signer_from_active_persisted_wallet(m
         "app-id",
         "app-secret",
         authorization_context_resolver=lambda wallet_id: auth_context,
-        signer_creator=create_signer,
     )
 
     bridge = factory.build_transaction_signer()
