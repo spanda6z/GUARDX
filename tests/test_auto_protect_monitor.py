@@ -104,6 +104,7 @@ async def test_monitor_quotes_values_reserves_and_executes_initial_recovery():
     assert position is not None
     assert position.initials_recovered is True
     assert position.token_amount_raw == "5000"
+    assert position.peak_value_usd == Decimal(0)
     assert position.pending_action_key is None
 
     await engine.dispose()
