@@ -1,3 +1,6 @@
+[build]
+buildCommand = "pip install ."
+
 [deploy]
 startCommand = "python -m app.main"
 restartPolicyType = "ON_FAILURE"
