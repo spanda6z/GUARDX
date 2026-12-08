@@ -84,6 +84,9 @@ async def test_verified_initial_recovery_and_partial_exit_clear_pending(reposito
         remaining_amount_raw="2500",
         closed=False,
         initials_recovered=True,
+        signature="verified-signature",
+        sold_amount_raw="2500",
+        confirmed_slot=42,
     )
     position = await repository.get("pos-3")
     assert position is not None
@@ -93,6 +96,14 @@ async def test_verified_initial_recovery_and_partial_exit_clear_pending(reposito
     assert position is not None
     assert position.token_amount_raw == "2500"
     assert position.status == "open"
+    events = await repository.list_exit_events("pos-3")
+    assert len(events) == 1
+    assert events[0].action_key == "recover-1"
+    assert events[0].action == "recover_initials"
+    assert events[0].signature == "verified-signature"
+    assert events[0].sold_amount_raw == "2500"
+    assert events[0].remaining_amount_raw == "2500"
+    assert events[0].confirmed_slot == 42
 
 
 @pytest.mark.asyncio
