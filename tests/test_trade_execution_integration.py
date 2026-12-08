@@ -15,7 +15,6 @@ from app.providers.contracts import TransactionStatus, Wallet
 from app.services.trade_runtime import build_trade_runtime
 from app.services.trading import TradePolicy, TradeRequest
 
-
 UNSIGNED = base64.b64encode(b"unsigned-transaction").decode()
 SIGNED = base64.b64encode(b"signed-transaction").decode()
 
@@ -117,7 +116,7 @@ async def test_persisted_privy_wallet_jupiter_execution_and_finalized_settlement
             mainnet_enabled=True,
             max_input_amount=2000,
             max_slippage_bps=100,
-            max_price_impact_pct=Decimal("3"),
+            max_price_impact_pct=Decimal(3),
         ),
         chain_provider=FinalizedChain(),
         jupiter_http_client=http_client,
