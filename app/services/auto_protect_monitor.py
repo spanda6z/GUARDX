@@ -56,11 +56,14 @@ class AutoProtectMonitor:
         coordinator: AutoProtectCoordinator,
         worker: AutoProtectExitWorker,
         slippage_bps: int,
+        max_price_impact_pct: Decimal = Decimal(3),
         developer_sell_check: DeveloperSellCheck | None = None,
         max_positions: int = 100,
     ) -> None:
         if not 1 <= slippage_bps <= 10_000:
             raise ValueError("slippage_bps must be between 1 and 10000")
+        if max_price_impact_pct <= 0:
+            raise ValueError("max_price_impact_pct must be greater than zero")
         if not 1 <= max_positions <= 1000:
             raise ValueError("max_positions must be between 1 and 1000")
         self._positions = positions
@@ -71,6 +74,7 @@ class AutoProtectMonitor:
         self._coordinator = coordinator
         self._worker = worker
         self._slippage_bps = slippage_bps
+        self._max_price_impact_pct = max_price_impact_pct
         self._developer_sell_check = developer_sell_check
         self._max_positions = max_positions
 
@@ -106,7 +110,9 @@ class AutoProtectMonitor:
                     self._slippage_bps,
                     wallet.address,
                 )
-                self._validate_sell_quote(quote, position.token_mint, amount)
+                self._validate_sell_quote(
+                    quote, position.token_mint, amount, self._max_price_impact_pct
+                )
 
                 sol_price = await self._sol_usd_price.get_sol_usd_price()
                 if sol_price <= 0:
@@ -153,7 +159,10 @@ class AutoProtectMonitor:
 
     @staticmethod
     def _validate_sell_quote(
-        quote: SwapQuote, token_mint: str, amount: int
+        quote: SwapQuote,
+        token_mint: str,
+        amount: int,
+        max_price_impact_pct: Decimal,
     ) -> None:
         if (
             quote.input_mint != token_mint
@@ -161,5 +170,6 @@ class AutoProtectMonitor:
             or quote.input_amount != amount
             or quote.output_amount <= 0
             or quote.price_impact_pct < 0
+            or quote.price_impact_pct > max_price_impact_pct
         ):
             raise ValueError("Jupiter returned an invalid executable sell quote")
