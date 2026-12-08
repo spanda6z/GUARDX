@@ -1,0 +1,53 @@
+# Auto-Protect position state and coordinator
+
+GUARDX now stores token positions and Auto-Protect state in the `positions`
+table. Apply Alembic revision `0003_positions` before using the SQL repository.
+
+## Stored position data
+
+- Token mint and raw token quantity (stored as a decimal integer string to
+  preserve SPL token precision).
+- USD cost basis and peak executable USD value (decimal database columns).
+- Auto-Protect opt-in flag and whether initial capital has been recovered.
+- Open/closed status and a pending action key used to prevent overlapping exits.
+- Position opening and update timestamps.
+
+The SQL repository supports open-position lookup, opt-in changes, monotonic peak
+updates, exclusive pending-exit reservation, verified recovery-state updates,
+partial/full exit settlement, and refresh after a verified manual trade.
+
+## Coordinator contract
+
+`AutoProtectCoordinator.evaluate_and_reserve` accepts a quote-derived
+`executable_value_usd` and a caller-provided unique `action_key`. It loads the
+persisted position, updates the peak, evaluates the rule engine, and reserves
+the position only when an exit decision is produced.
+
+A returned `reserved=True` means only that the position was atomically locked
+for the supplied action key. It does **not** mean a swap was signed, submitted,
+or confirmed. The next worker must:
+
+1. Re-read the position and verify the pending action key.
+2. Refresh the token balance and obtain a new executable sell quote.
+3. Recalculate the exact raw token amount from the decision fraction.
+4. Pass the sell through the guarded trade executor with a deterministic
+   idempotency key and explicit user/operator policy checks.
+5. Reconcile the signature to finalized status before changing position state.
+6. On a confirmed initial recovery, update remaining token quantity and mark
+   initials recovered; on a confirmed full exit, close the position.
+7. On an ambiguous submission, retain the pending lock and quarantine for
+   reconciliation/manual review. Never clear the lock and blindly retry.
+
+The coordinator is deliberately not a background worker and never signs or
+submits transactions. Quotes and stored cost basis must be in the same currency.
+Positions should be created from verified fills and on-chain balances; the
+repository itself cannot establish that provenance.
+
+## Safety boundaries
+
+- Auto-Protect is opt-in and disabled on newly created positions.
+- Only open positions with Auto-Protect enabled can reserve automated exits.
+- A pending exit prevents another automated exit reservation for that position.
+- Manual trade refreshes must be based on verified on-chain fills/balances.
+- Do not enable mainnet trading until Privy authorization, fee/rent reserves,
+  operator limits, production RPC, and end-to-end mainnet tests are reviewed.
