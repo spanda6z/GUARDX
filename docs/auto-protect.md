@@ -38,10 +38,29 @@ or confirmed. The next worker must:
 7. On an ambiguous submission, retain the pending lock and quarantine for
    reconciliation/manual review. Never clear the lock and blindly retry.
 
-The coordinator is deliberately not a background worker and never signs or
-submits transactions. Quotes and stored cost basis must be in the same currency.
-Positions should be created from verified fills and on-chain balances; the
-repository itself cannot establish that provenance.
+## Reserved exit worker
+
+`AutoProtectExitWorker.execute_reserved` now consumes a successful reservation.
+It verifies that the action key still owns the position lock, resolves the
+user's active persisted Privy wallet, reads finalized SPL token balances, and
+caps the sell amount at the lower of the chain balance and recorded position
+quantity. It then calls the same guarded `TradeExecutor` used for manual swaps,
+so the normal pause, mainnet, amount, slippage, quote-impact, and idempotency
+checks still apply.
+
+The worker only updates position quantity and recovery state after the trade
+executor reports finalized confirmation and a second finalized token-balance
+read succeeds. The repository settlement is atomic and requires the matching
+pending action key. A failed post-trade balance read or ambiguous trade leaves
+the reservation in place for reconciliation/manual review; the worker never
+blindly retries.
+
+`SolanaRpcProvider.get_token_balance_raw` sums all finalized SPL token
+accounts for the wallet and mint. The worker is an executable service, not yet
+a scheduled monitor: a production scheduler, quote freshness policy, alerting,
+and operational review are still required. Quotes and stored cost basis must
+be in the same currency. Positions should be created from verified fills and
+on-chain balances; the repository itself cannot establish that provenance.
 
 ## Safety boundaries
 
