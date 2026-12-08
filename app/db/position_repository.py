@@ -42,7 +42,7 @@ class SqlPositionRepository:
                         "token_mint": token_mint,
                         "token_amount_raw": token_amount_raw,
                         "cost_basis_usd": cost_basis_usd,
-                        "peak_value_usd": Decimal("0"),
+                        "peak_value_usd": Decimal(0),
                         "status": "open",
                     }
                     if opened_at is not None:
