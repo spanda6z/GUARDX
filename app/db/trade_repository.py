@@ -1,4 +1,4 @@
-from sqlalchemy import update
+from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -60,4 +60,4 @@ class SqlTradeRepository:
 
     async def get_action(self, action_key: str) -> TradeAction | None:
         async with self._sessions() as session:
-            return await session.get(TradeAction, action_key)
+            result = await session.execute(\n                select(TradeAction).where(TradeAction.action_key == action_key)\n            )\n            return result.scalar_one_or_none()
