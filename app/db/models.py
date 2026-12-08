@@ -68,7 +68,7 @@ class Position(Base):
     token_amount_raw: Mapped[str] = mapped_column(String(100), nullable=False)
     cost_basis_usd: Mapped[Decimal] = mapped_column(Numeric(38, 18), nullable=False)
     peak_value_usd: Mapped[Decimal] = mapped_column(
-        Numeric(38, 18), nullable=False, default=Decimal("0")
+        Numeric(38, 18), nullable=False, default=Decimal(0)
     )
     initials_recovered: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     auto_protect_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
