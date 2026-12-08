@@ -151,6 +151,8 @@ async def test_exit_settlement_requires_matching_pending_action(repositories):
             "stale-action",
             remaining_amount_raw="50",
             closed=False,
+            signature="stale-signature",
+            sold_amount_raw="50",
         )
     position = await positions.get("settle-position")
     assert position is not None
