@@ -35,6 +35,7 @@ class TradePolicy:
 class TradeRequest:
     user_id: str
     wallet_id: str
+    wallet_address: str
     input_mint: str
     output_mint: str
     input_amount: int
@@ -74,6 +75,7 @@ class TradeExecutor:
                 request.output_mint,
                 request.input_amount,
                 request.slippage_bps,
+                request.wallet_address,
             )
             self._validate_quote(quote, request)
             submitted = await self._swaps.submit_swap(request.wallet_id, quote)
@@ -105,7 +107,12 @@ class TradeExecutor:
             raise TradeRejected("Trading is disabled by the safety policy.")
         if not request.user_confirmed:
             raise TradeRejected("Explicit user confirmation is required.")
-        if not request.user_id or not request.wallet_id or not request.action_key:
+        if (
+            not request.user_id
+            or not request.wallet_id
+            or not request.wallet_address
+            or not request.action_key
+        ):
             raise TradeRejected("Missing user, wallet, or idempotency identifier.")
         if request.input_amount <= 0 or request.input_amount > self._policy.max_input_amount:
             raise TradeRejected("Trade amount is outside the configured limit.")

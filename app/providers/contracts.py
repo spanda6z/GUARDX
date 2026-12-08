@@ -45,11 +45,16 @@ class WalletProvider(Protocol):
 
 class SwapProvider(Protocol):
     async def get_quote(
-        self, input_mint: str, output_mint: str, amount: int, slippage_bps: int
+        self, input_mint: str, output_mint: str, amount: int, slippage_bps: int,
+        taker_address: str,
     ) -> SwapQuote: ...
     async def submit_swap(
         self, wallet_id: str, quote: SwapQuote
     ) -> SubmittedTransaction: ...
+
+
+class WalletTransactionSigner(Protocol):
+    async def sign_transaction(self, wallet_id: str, transaction_base64: str) -> str: ...
 
 
 class ChainProvider(Protocol):

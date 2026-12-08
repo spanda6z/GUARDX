@@ -1,0 +1,16 @@
+# Jupiter Swap API v2 execution boundary
+
+GUARDX now has a separate order/sign/execute adapter for Jupiter's Meta-Aggregator flow.
+
+1. The adapter requests `GET /swap/v2/order` with the user's wallet address as `taker`.
+2. It requires a non-empty base64 transaction and Jupiter `requestId`; quote-only responses are rejected.
+3. It delegates transaction signing to an injected `WalletTransactionSigner`, identified by the Privy provider wallet ID.
+4. It sends the signed transaction and original `requestId` to `POST /swap/v2/execute`.
+5. It returns a submitted transaction only when Jupiter responds with `status: Success` and a signature. GUARDX's Solana RPC reconciler still independently waits for finalized status before settlement.
+
+## Safety boundary
+
+- The adapter does not hold, export, or log private keys.
+- The Privy signing implementation is intentionally not wired until its authorization-key and signed-authorization-context configuration is implemented and verified.
+- Any ambiguous exception during signing or execution keeps the durable trade action reserved. The reconciler does not blindly resubmit; unresolved actions are quarantined for manual review.
+- Live trading remains paused. Current tests use mocked Jupiter responses and a fake signer; they do not contact Jupiter or submit a real transaction.

@@ -33,7 +33,7 @@ class FakeRepository:
 
 
 class FakeSwaps:
-    async def get_quote(self, input_mint, output_mint, amount, slippage_bps):
+    async def get_quote(self, input_mint, output_mint, amount, slippage_bps, taker_address):
         return SwapQuote(input_mint, output_mint, amount, amount - 1, Decimal("0.5"), {})
 
     async def submit_swap(self, wallet_id, quote):
