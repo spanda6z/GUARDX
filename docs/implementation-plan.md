@@ -40,6 +40,7 @@
 - [x] Persist the selected exit action and sell fraction inside the durable reservation; workers cannot substitute a different decision.
 - [x] Add an exit worker that checks the decision-bound reservation, active wallet, finalized token balance, and delegates sell execution to the guarded trade executor.
 - [x] Add finalized SPL token-balance aggregation and atomic settlement keyed to the reserved action.
+- [x] Prevent verified manual-trade balance updates from clearing an in-flight Auto-Protect reservation; reconcile the reserved action first.
 - [x] Keep the pending lock when trade outcome or post-trade balance is ambiguous; do not blindly retry.
 - [x] Add a one-pass monitor that values positions with Jupiter sell quotes and an injected SOL/USD price provider, enforcing a quote-impact ceiling.
 - [ ] Add host scheduling, result notifications and operational alerting.
