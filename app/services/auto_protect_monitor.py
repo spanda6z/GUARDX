@@ -15,10 +15,8 @@ from uuid import uuid4
 from app.db.position_repository import SqlPositionRepository
 from app.db.wallet_repository import SqlWalletRepository
 from app.providers.contracts import SwapProvider, SwapQuote
-from app.services.auto_protect import ProtectAction
 from app.services.auto_protect_coordinator import AutoProtectCoordinator
 from app.services.auto_protect_worker import (
-    AutoProtectExecutionResult,
     AutoProtectExitWorker,
     TokenBalanceReader,
     WRAPPED_SOL_MINT,
@@ -27,8 +25,9 @@ from app.services.auto_protect_worker import (
 LAMPORTS_PER_SOL = Decimal(1_000_000_000)
 
 
-class SolUsdPriceProvider(Callable[[], Awaitable[Decimal]]):
-    """Injected source for a current SOL/USD reference price."""
+class SolUsdPriceProvider(Protocol):
+    async def get_sol_usd_price(self) -> Decimal:
+        """Return a current SOL/USD reference price."""
 
 
 DeveloperSellCheck = Callable[[str], Awaitable[bool]]
@@ -109,7 +108,7 @@ class AutoProtectMonitor:
                 )
                 self._validate_sell_quote(quote, position.token_mint, amount)
 
-                sol_price = await self._sol_usd_price()
+                sol_price = await self._sol_usd_price.get_sol_usd_price()
                 if sol_price <= 0:
                     raise ValueError("SOL/USD price must be greater than zero")
                 executable_value_usd = (
