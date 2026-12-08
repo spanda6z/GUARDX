@@ -129,6 +129,40 @@ class SqlPositionRepository:
             },
         )
 
+    async def settle_reserved_exit(
+        self,
+        position_key: str,
+        action_key: str,
+        *,
+        remaining_amount_raw: str,
+        closed: bool,
+        initials_recovered: bool = False,
+    ) -> None:
+        """Atomically settle only the exit that currently owns the position lock."""
+        if not action_key or len(action_key) > 128:
+            raise ValueError("action_key must contain 1–128 characters")
+        if not remaining_amount_raw.isdigit():
+            raise ValueError("remaining_amount_raw must be a non-negative integer string")
+        values: dict[str, object] = {
+            "token_amount_raw": remaining_amount_raw,
+            "status": "closed" if closed else "open",
+            "pending_action_key": None,
+        }
+        if initials_recovered:
+            values["initials_recovered"] = True
+        async with self._sessions() as session, session.begin():
+            result = await session.execute(
+                update(Position)
+                .where(
+                    Position.position_key == position_key,
+                    Position.status == "open",
+                    Position.pending_action_key == action_key,
+                )
+                .values(**values)
+            )
+            if result.rowcount != 1:
+                raise LookupError("Position exit reservation is missing or no longer owned")
+
     async def clear_pending_for_manual_trade(
         self, position_key: str, *, remaining_amount_raw: str, closed: bool
     ) -> None:
