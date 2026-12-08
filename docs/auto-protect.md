@@ -64,6 +64,21 @@ and operational review are still required. Quotes and stored cost basis must
 be in the same currency. Positions should be created from verified fills and
 on-chain balances; the repository itself cannot establish that provenance.
 
+
+## One-pass monitor
+
+`AutoProtectMonitor.run_once` loads opted-in open positions, resolves each
+active wallet, reads finalized SPL balances, and requests a Jupiter sell quote
+for the recorded token quantity capped by the chain balance. It converts the
+wrapped-SOL output to USD using an injected SOL/USD price provider, enforces a
+configured quote-impact ceiling, and passes the executable valuation to the
+coordinator. A reserved decision is immediately handed to the exit worker,
+which fetches another fresh quote through `TradeExecutor` before submission.
+
+The monitor is a one-pass service only. Production still needs a host scheduler,
+a trustworthy low-latency SOL/USD price source, monitoring/alerts, and an
+operational process for positions left locked after ambiguous outcomes.
+
 ## Safety boundaries
 
 - Auto-Protect is opt-in and disabled on newly created positions.
