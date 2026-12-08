@@ -1,0 +1,95 @@
+"""Read-only Solana JSON-RPC adapter.
+
+This adapter never signs or broadcasts transactions. It only reads balances and
+signature status, keeping execution behind the separate trade boundary.
+"""
+from __future__ import annotations
+
+from typing import Any
+
+import httpx
+
+from app.providers.contracts import TransactionStatus
+
+
+class SolanaRpcError(RuntimeError):
+    pass
+
+
+class SolanaRpcProvider:
+    def __init__(
+        self,
+        rpc_url: str,
+        *,
+        http_client: httpx.AsyncClient | None = None,
+        timeout_seconds: float = 10.0,
+    ) -> None:
+        if not rpc_url.startswith("https://") and not rpc_url.startswith("http://"):
+            raise ValueError("rpc_url must be an absolute HTTP(S) URL")
+        self._rpc_url = rpc_url
+        self._client = http_client
+        self._timeout = timeout_seconds
+        self._request_id = 0
+
+    async def _rpc(self, method: str, params: list[Any]) -> dict[str, Any]:
+        self._request_id += 1
+        payload = {
+            "jsonrpc": "2.0",
+            "id": self._request_id,
+            "method": method,
+            "params": params,
+        }
+        if self._client is not None:
+            response = await self._client.post(self._rpc_url, json=payload)
+        else:
+            async with httpx.AsyncClient(timeout=self._timeout) as client:
+                response = await client.post(self._rpc_url, json=payload)
+        response.raise_for_status()
+        body = response.json()
+        if not isinstance(body, dict):
+            raise SolanaRpcError("RPC returned a non-object response")
+        if body.get("error") is not None:
+            raise SolanaRpcError(f"{method} RPC error: {body['error']}")
+        result = body.get("result")
+        if not isinstance(result, dict):
+            raise SolanaRpcError(f"{method} RPC response is missing result")
+        return result
+
+    async def get_sol_balance_lamports(self, address: str) -> int:
+        if not address:
+            raise ValueError("address is required")
+        result = await self._rpc("getBalance", [address, {"commitment": "confirmed"}])
+        value = result.get("value")
+        if not isinstance(value, int) or value < 0:
+            raise SolanaRpcError("getBalance returned an invalid lamport balance")
+        return value
+
+    async def get_transaction_status(self, signature: str) -> TransactionStatus:
+        if not signature:
+            raise ValueError("signature is required")
+        result = await self._rpc(
+            "getSignatureStatuses",
+            [[signature], {"searchTransactionHistory": True}],
+        )
+        values = result.get("value")
+        if not isinstance(values, list) or len(values) != 1:
+            raise SolanaRpcError("getSignatureStatuses returned an invalid value")
+        status = values[0]
+        if status is None:
+            return TransactionStatus(confirmed=False, failed=False)
+        if not isinstance(status, dict):
+            raise SolanaRpcError("getSignatureStatuses returned an invalid status")
+        err = status.get("err")
+        confirmation = status.get("confirmationStatus")
+        slot = status.get("slot")
+        if slot is not None and (not isinstance(slot, int) or slot < 0):
+            raise SolanaRpcError("getSignatureStatuses returned an invalid slot")
+        failed = err is not None
+        # Finalized is required before we mark a trade as settled in our DB.
+        finalized = confirmation == "finalized" and not failed
+        return TransactionStatus(
+            confirmed=finalized,
+            failed=failed,
+            slot=slot,
+            error=str(err) if failed else None,
+        )
