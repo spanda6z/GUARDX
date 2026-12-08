@@ -181,10 +181,41 @@ class SqlPositionRepository:
     async def clear_pending_for_manual_trade(
         self, position_key: str, *, remaining_amount_raw: str, closed: bool
     ) -> None:
-        """Refresh a position after a separately verified manual trade."""
-        await self.finish_exit(
-            position_key, remaining_amount_raw=remaining_amount_raw, closed=closed
-        )
+        """Apply a verified manual-trade balance only when no automated exit owns the position.
+
+        A manual sell must never erase an in-flight Auto-Protect reservation:
+        doing so could allow a second worker to submit against a stale snapshot.
+        Callers must reconcile the pending action before applying manual state.
+        """
+        if not remaining_amount_raw.isdigit():
+            raise ValueError("remaining_amount_raw must be a non-negative integer string")
+        if closed != (int(remaining_amount_raw) == 0):
+            raise ValueError("closed must match whether the remaining token balance is zero")
+        async with self._sessions() as session, session.begin():
+            result = await session.execute(
+                update(Position)
+                .where(
+                    Position.position_key == position_key,
+                    Position.pending_action_key.is_(None),
+                )
+                .values(
+                    token_amount_raw=remaining_amount_raw,
+                    peak_value_usd=Decimal(0),
+                    status="closed" if closed else "open",
+                    pending_action=None,
+                    pending_sell_fraction=None,
+                )
+            )
+            if result.rowcount != 1:
+                exists = await session.scalar(
+                    select(Position.id).where(Position.position_key == position_key)
+                )
+                if exists is None:
+                    raise LookupError(f"Unknown position: {position_key}")
+                raise RuntimeError(
+                    "Cannot apply manual trade while an Auto-Protect exit is pending; "
+                    "reconcile the reserved action first"
+                )
 
     async def _update(self, position_key: str, values: dict[str, object]) -> None:
         async with self._sessions() as session, session.begin():
