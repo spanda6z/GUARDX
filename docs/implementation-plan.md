@@ -37,11 +37,14 @@
 - [ ] Persist immutable Auto-Protect decision/exit history.
 - [x] Add a coordinator that evaluates quote-derived executable USD values and atomically reserves an exit on an opted-in open position.
 - [x] Prevent overlapping automated exits with a persisted pending-action lock.
-- [ ] Connect the coordinator to verified token balances, refreshed sell quotes and the guarded transaction executor.
-- [ ] Reconcile pending submissions before retry; notify on every result.
+- [x] Add an exit worker that checks the durable reservation, active wallet, finalized token balance, and delegates sell execution to the guarded trade executor.
+- [x] Add finalized SPL token-balance aggregation and atomic settlement keyed to the reserved action.
+- [x] Keep the pending lock when trade outcome or post-trade balance is ambiguous; do not blindly retry.
+- [ ] Add a scheduled monitor, fresh executable-quote provider, result notifications and operational alerting.
+- [ ] Persist immutable Auto-Protect decision/exit history.
 - [ ] Cancel or update rules after manual sells and prevent duplicate exit orders.
 
-The evaluator is not an automated trading worker. Its inputs must be based on executable sell quotes; it does not submit trades.
+The evaluator, coordinator and guarded exit worker are implemented as services, but no background monitor is scheduled. The worker requires fresh executable quote valuation from the coordinator and relies on the guarded trade executor for a second quote before submission.
 
 ## Phase 4 — risk, settings and fees
 
