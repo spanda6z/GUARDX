@@ -34,20 +34,19 @@ class SqlPositionRepository:
         if cost_basis_usd <= 0:
             raise ValueError("cost_basis_usd must be greater than zero")
         try:
-            async with self._sessions() as session:
-                async with session.begin():
-                    values = {
-                        "position_key": position_key,
-                        "user_id": user_id,
-                        "token_mint": token_mint,
-                        "token_amount_raw": token_amount_raw,
-                        "cost_basis_usd": cost_basis_usd,
-                        "peak_value_usd": Decimal(0),
-                        "status": "open",
-                    }
-                    if opened_at is not None:
-                        values["opened_at"] = opened_at
-                    session.add(Position(**values))
+            async with self._sessions() as session, session.begin():
+            values = {
+                "position_key": position_key,
+                "user_id": user_id,
+                "token_mint": token_mint,
+                "token_amount_raw": token_amount_raw,
+                "cost_basis_usd": cost_basis_usd,
+                "peak_value_usd": Decimal(0),
+                "status": "open",
+            }
+            if opened_at is not None:
+                values["opened_at"] = opened_at
+            session.add(Position(**values))
                     await session.flush()
             return True
         except IntegrityError:
@@ -88,8 +87,7 @@ class SqlPositionRepository:
     async def reserve_exit(self, position_key: str, action_key: str) -> bool:
         if not action_key or len(action_key) > 128:
             raise ValueError("action_key must contain 1–128 characters")
-        async with self._sessions() as session:
-            async with session.begin():
+        async with self._sessions() as session, session.begin():
                 result = await session.execute(
                     update(Position)
                     .where(
