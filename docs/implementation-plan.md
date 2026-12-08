@@ -18,7 +18,9 @@
 ## Phase 2 — persistence and positions
 
 - [x] Persist wallet identities and trade-action lifecycle.
-- [ ] Persist verified fills, token balances, cost basis, open positions and position history.
+- [x] Add a durable position model/repository for raw token quantities, USD cost basis, peak executable value, recovery state, opt-in state and pending exits.
+- [x] Add a migration and SQLite repository tests for persistence, exclusive exit reservation and manual-trade updates.
+- [ ] Populate positions exclusively from verified fills and on-chain token balances; current repository accepts trusted inputs and does not yet prove their provenance.
 - [ ] Reconcile position quantities and cost basis against on-chain transaction history.
 - [ ] Verify restart recovery and manual trade adjustments.
 
@@ -31,7 +33,8 @@
   - Exit after 30 minutes when return is below 10%.
   - Exit the full position when a developer-sell trigger is supplied.
 - [x] Add unit tests for each threshold, priority, disabled state and timestamp validation.
-- [ ] Persist opt-in settings, recovery state, peak executable value and rule history.
+- [x] Persist opt-in settings, recovery state, peak executable value and pending-exit reservation state.
+- [ ] Persist immutable Auto-Protect decision/exit history.
 - [ ] Feed the evaluator fresh executable sell quotes and verified token balances.
 - [ ] Lock positions while exits are pending; reconcile before retry; notify on every result.
 - [ ] Cancel or update rules after manual sells and prevent duplicate exit orders.
