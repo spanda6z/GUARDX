@@ -38,7 +38,8 @@ Trading fee; token-data provider; RPC provider; developer-sell threshold; operat
 - [x] Add SQLAlchemy trade-action persistence with a unique action-key constraint and
       durable reserved/submitted/confirmed/failed states.
 - [x] Add SQLite-backed repository tests; production must use PostgreSQL and reviewed migrations.
-- [ ] Add a background reconciler for submitted/pending actions and provider timeouts.
+- [x] Add a conservative reconciler for submitted/pending actions; ambiguous submissions are quarantined for manual review.
+- [x] Add Alembic migration infrastructure and an initial PostgreSQL trade-action ledger migration.
 - [ ] Implement and verify Privy, Jupiter Swap API v2, and Solana RPC adapters.
 - [ ] Complete balance/rent/priority-fee/withdrawal checks and tiny-value mainnet verification.
 
