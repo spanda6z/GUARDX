@@ -112,5 +112,5 @@ async def test_invalid_position_inputs_are_rejected(repository):
             token_amount_raw="1.2",
             cost_basis_usd=Decimal(1),
         )
-    with pytest.raises(ValueError):
+    with pytest.raises(LookupError, match="Unknown position"):
         await repository.update_executable_peak("missing", Decimal(1))
