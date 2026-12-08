@@ -21,6 +21,9 @@ def main() -> None:
         level=logging.INFO,
         format="%(asctime)s %(levelname)s %(name)s %(message)s",
     )
+    # HTTPX logs full Telegram API URLs at INFO, which contain the bot token.
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+    logging.getLogger("httpcore").setLevel(logging.WARNING)
     build_application().run_polling(allowed_updates=["message"])
 
 
