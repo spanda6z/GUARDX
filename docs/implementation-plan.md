@@ -30,3 +30,16 @@
 
 ## Unresolved by the source spec
 Trading fee; token-data provider; RPC provider; developer-sell threshold; operator buy cap. Privy, Jupiter, and Solana mainnet integrations remain unproven.
+## GUARDX engineering progress
+- [x] Define provider contracts for wallet, swap quote/submission, and chain status.
+- [x] Add a guarded execution boundary with pause/mainnet gates, explicit confirmation,
+      amount/slippage/price-impact limits, action-key reservation, and confirmation checks.
+- [x] Add offline tests for disabled trading, successful confirmation, and duplicate actions.
+- [ ] Implement durable SQL-backed reservations and reconciliation; the current test repository
+      is deliberately in-memory and must never be used in production.
+- [ ] Implement and verify Privy, Jupiter Swap API v2, and Solana RPC adapters.
+- [ ] Complete balance/rent/priority-fee/withdrawal checks and tiny-value mainnet verification.
+
+See [Phase 1 trade safety](phase-1-trade-safety.md) for the required execution boundary and
+mainnet release gates. The source spec's unresolved configuration choices remain unresolved;
+no provider or threshold has been silently selected.
