@@ -48,13 +48,13 @@ async def test_peak_value_only_moves_up_and_exit_reservation_is_exclusive(reposi
         user_id="telegram-2",
         token_mint="Mint222",
         token_amount_raw="900",
-        cost_basis_usd=Decimal("10"),
+        cost_basis_usd=Decimal(10),
     )
     await repository.set_auto_protect("pos-2", True)
     assert await repository.reserve_exit("pos-2", "exit-1") is True
     assert await repository.reserve_exit("pos-2", "exit-2") is False
-    await repository.update_executable_peak("pos-2", Decimal("30"))
-    await repository.update_executable_peak("pos-2", Decimal("20"))
+    await repository.update_executable_peak("pos-2", Decimal(30))
+    await repository.update_executable_peak("pos-2", Decimal(20))
     position = await repository.get("pos-2")
     assert position is not None
     assert position.pending_action_key == "exit-1"
@@ -68,7 +68,7 @@ async def test_verified_initial_recovery_and_partial_exit_clear_pending(reposito
         user_id="telegram-3",
         token_mint="Mint333",
         token_amount_raw="5000",
-        cost_basis_usd=Decimal("50"),
+        cost_basis_usd=Decimal(50),
     )
     await repository.set_auto_protect("pos-3", True)
     assert await repository.reserve_exit("pos-3", "recover-1")
@@ -91,7 +91,7 @@ async def test_manual_full_exit_closes_position_and_disables_listing(repository)
         user_id="telegram-4",
         token_mint="Mint444",
         token_amount_raw="100",
-        cost_basis_usd=Decimal("1"),
+        cost_basis_usd=Decimal(1),
     )
     await repository.clear_pending_for_manual_trade(
         "pos-4", remaining_amount_raw="0", closed=True
@@ -110,7 +110,7 @@ async def test_invalid_position_inputs_are_rejected(repository):
             user_id="telegram-5",
             token_mint="Mint555",
             token_amount_raw="1.2",
-            cost_basis_usd=Decimal("1"),
+            cost_basis_usd=Decimal(1),
         )
     with pytest.raises(ValueError):
-        await repository.update_executable_peak("missing", Decimal("1"))
+        await repository.update_executable_peak("missing", Decimal(1))
