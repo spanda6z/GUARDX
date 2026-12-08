@@ -98,7 +98,6 @@ async def _return(value):
     return value
 
 
-
 @pytest.mark.asyncio
 async def test_sql_factory_builds_keychain_signer_from_active_persisted_wallet(monkeypatch):
     from app.providers.privy_signer import SqlPrivySignerFactory
@@ -129,6 +128,8 @@ async def test_sql_factory_builds_keychain_signer_from_active_persisted_wallet(m
     async def create_signer(config):
         received.append(config)
         return FakePrivySigner()
+
+    privy_module.create_privy_signer = create_signer
 
     factory = SqlPrivySignerFactory(
         WalletRepository(),
