@@ -1,7 +1,6 @@
 from telegram import Update
 from telegram.ext import ContextTypes
 
-
 TERMS_TEXT = (
     "GUARDX is a Solana trading bot. The wallet is operator-controlled, "
     "and all funds can be lost. Transactions may fail or execute at unexpected prices. "
