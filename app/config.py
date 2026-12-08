@@ -7,6 +7,7 @@ class Settings(BaseSettings):
     app_env: str = "development"
     bot_token: str = ""
     database_url: str = ""
+    wallet_encryption_key: str = ""
     privy_app_id: str = ""
     privy_app_secret: str = ""
     privy_owner_id: str = ""
