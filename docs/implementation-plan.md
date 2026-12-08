@@ -35,8 +35,10 @@ Trading fee; token-data provider; RPC provider; developer-sell threshold; operat
 - [x] Add a guarded execution boundary with pause/mainnet gates, explicit confirmation,
       amount/slippage/price-impact limits, action-key reservation, and confirmation checks.
 - [x] Add offline tests for disabled trading, successful confirmation, and duplicate actions.
-- [ ] Implement durable SQL-backed reservations and reconciliation; the current test repository
-      is deliberately in-memory and must never be used in production.
+- [x] Add SQLAlchemy trade-action persistence with a unique action-key constraint and
+      durable reserved/submitted/confirmed/failed states.
+- [x] Add SQLite-backed repository tests; production must use PostgreSQL and reviewed migrations.
+- [ ] Add a background reconciler for submitted/pending actions and provider timeouts.
 - [ ] Implement and verify Privy, Jupiter Swap API v2, and Solana RPC adapters.
 - [ ] Complete balance/rent/priority-fee/withdrawal checks and tiny-value mainnet verification.
 
