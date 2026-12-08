@@ -82,3 +82,42 @@ async def test_rpc_error_is_not_treated_as_zero_balance() -> None:
         address = "11111111111111111111111111111111"
         with pytest.raises(SolanaRpcError):
             await rpc.get_sol_balance_lamports(address)
+
+
+@pytest.mark.asyncio
+async def test_get_finalized_token_balance_sums_all_owned_accounts() -> None:
+    async def handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        assert body["method"] == "getTokenAccountsByOwner"
+        assert body["params"][1] == {"mint": "TokenMint"}
+        assert body["params"][2]["commitment"] == "finalized"
+        value = [
+            {"account": {"data": {"parsed": {"info": {"tokenAmount": {"amount": "125"}}}}}},
+            {"account": {"data": {"parsed": {"info": {"tokenAmount": {"amount": "375"}}}}}},
+        ]
+        return httpx.Response(
+            200,
+            json={"jsonrpc": "2.0", "id": body["id"], "result": {"value": value}},
+        )
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        rpc = SolanaRpcProvider("https://rpc.example", http_client=client)
+        assert await rpc.get_token_balance_raw("Owner", "TokenMint") == 500
+
+
+@pytest.mark.asyncio
+async def test_token_balance_rejects_malformed_raw_amount() -> None:
+    async def handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        value = [
+            {"account": {"data": {"parsed": {"info": {"tokenAmount": {"amount": "1.5"}}}}}},
+        ]
+        return httpx.Response(
+            200,
+            json={"jsonrpc": "2.0", "id": body["id"], "result": {"value": value}},
+        )
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        rpc = SolanaRpcProvider("https://rpc.example", http_client=client)
+        with pytest.raises(SolanaRpcError):
+            await rpc.get_token_balance_raw("Owner", "TokenMint")
