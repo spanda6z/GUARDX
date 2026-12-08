@@ -1,0 +1,116 @@
+from decimal import Decimal
+
+import pytest
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+from app.db.models import Base
+from app.db.position_repository import SqlPositionRepository
+
+
+@pytest.fixture
+async def repository():
+    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+    async with engine.begin() as connection:
+        await connection.run_sync(Base.metadata.create_all)
+    repo = SqlPositionRepository(async_sessionmaker(engine, expire_on_commit=False))
+    yield repo
+    await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_create_and_list_position(repository):
+    assert await repository.create_position(
+        position_key="pos-1",
+        user_id="telegram-1",
+        token_mint="Mint111",
+        token_amount_raw="1000000",
+        cost_basis_usd=Decimal("25.50"),
+    )
+    assert not await repository.create_position(
+        position_key="pos-1",
+        user_id="telegram-1",
+        token_mint="Mint111",
+        token_amount_raw="1000000",
+        cost_basis_usd=Decimal("25.50"),
+    )
+    position = await repository.get("pos-1")
+    assert position is not None
+    assert position.token_amount_raw == "1000000"
+    assert position.cost_basis_usd == Decimal("25.500000000000000000")
+    assert position.auto_protect_enabled is False
+    assert [item.position_key for item in await repository.list_open(user_id="telegram-1")] == ["pos-1"]
+
+
+@pytest.mark.asyncio
+async def test_peak_value_only_moves_up_and_exit_reservation_is_exclusive(repository):
+    await repository.create_position(
+        position_key="pos-2",
+        user_id="telegram-2",
+        token_mint="Mint222",
+        token_amount_raw="900",
+        cost_basis_usd=Decimal("10"),
+    )
+    await repository.set_auto_protect("pos-2", True)
+    assert await repository.reserve_exit("pos-2", "exit-1") is True
+    assert await repository.reserve_exit("pos-2", "exit-2") is False
+    await repository.update_executable_peak("pos-2", Decimal("30"))
+    await repository.update_executable_peak("pos-2", Decimal("20"))
+    position = await repository.get("pos-2")
+    assert position is not None
+    assert position.pending_action_key == "exit-1"
+    assert position.peak_value_usd == Decimal("30.000000000000000000")
+
+
+@pytest.mark.asyncio
+async def test_verified_initial_recovery_and_partial_exit_clear_pending(repository):
+    await repository.create_position(
+        position_key="pos-3",
+        user_id="telegram-3",
+        token_mint="Mint333",
+        token_amount_raw="5000",
+        cost_basis_usd=Decimal("50"),
+    )
+    await repository.set_auto_protect("pos-3", True)
+    assert await repository.reserve_exit("pos-3", "recover-1")
+    await repository.mark_initials_recovered("pos-3")
+    position = await repository.get("pos-3")
+    assert position is not None
+    assert position.initials_recovered is True
+    assert position.pending_action_key is None
+    await repository.finish_exit("pos-3", remaining_amount_raw="2500", closed=False)
+    position = await repository.get("pos-3")
+    assert position is not None
+    assert position.token_amount_raw == "2500"
+    assert position.status == "open"
+
+
+@pytest.mark.asyncio
+async def test_manual_full_exit_closes_position_and_disables_listing(repository):
+    await repository.create_position(
+        position_key="pos-4",
+        user_id="telegram-4",
+        token_mint="Mint444",
+        token_amount_raw="100",
+        cost_basis_usd=Decimal("1"),
+    )
+    await repository.clear_pending_for_manual_trade(
+        "pos-4", remaining_amount_raw="0", closed=True
+    )
+    position = await repository.get("pos-4")
+    assert position is not None
+    assert position.status == "closed"
+    assert await repository.list_open(user_id="telegram-4") == []
+
+
+@pytest.mark.asyncio
+async def test_invalid_position_inputs_are_rejected(repository):
+    with pytest.raises(ValueError):
+        await repository.create_position(
+            position_key="bad",
+            user_id="telegram-5",
+            token_mint="Mint555",
+            token_amount_raw="1.2",
+            cost_basis_usd=Decimal("1"),
+        )
+    with pytest.raises(ValueError):
+        await repository.update_executable_peak("missing", Decimal("1"))
