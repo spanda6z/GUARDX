@@ -64,6 +64,32 @@ class SolanaRpcProvider:
             raise SolanaRpcError("getBalance returned an invalid lamport balance")
         return value
 
+    async def get_token_balance_raw(self, owner_address: str, token_mint: str) -> int:
+        """Sum finalized raw SPL token balances for all accounts owned by a wallet."""
+        if not owner_address or not token_mint:
+            raise ValueError("owner_address and token_mint are required")
+        result = await self._rpc(
+            "getTokenAccountsByOwner",
+            [
+                owner_address,
+                {"mint": token_mint},
+                {"encoding": "jsonParsed", "commitment": "finalized"},
+            ],
+        )
+        accounts = result.get("value")
+        if not isinstance(accounts, list):
+            raise SolanaRpcError("getTokenAccountsByOwner returned an invalid value")
+        total = 0
+        for account in accounts:
+            try:
+                amount = account["account"]["data"]["parsed"]["info"]["tokenAmount"]["amount"]
+            except (KeyError, TypeError) as exc:
+                raise SolanaRpcError("Token account response is missing parsed amount") from exc
+            if not isinstance(amount, str) or not amount.isdigit():
+                raise SolanaRpcError("Token account response contains an invalid raw amount")
+            total += int(amount)
+        return total
+
     async def get_transaction_status(self, signature: str) -> TransactionStatus:
         if not signature:
             raise ValueError("signature is required")
