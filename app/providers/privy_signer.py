@@ -11,6 +11,7 @@ import binascii
 from collections.abc import Awaitable, Callable
 from typing import Any
 
+
 class PrivySigningError(RuntimeError):
     """A Privy wallet could not safely sign the requested transaction."""
 
@@ -44,7 +45,7 @@ class PrivyKeychainTransactionSigner:
             from solders.transaction import VersionedTransaction
 
             transaction = VersionedTransaction.from_bytes(raw_transaction)
-        except Exception as exc:  # noqa: BLE001 - solders raises provider-specific decode exceptions.
+        except Exception as exc:
             raise PrivySigningError("Could not decode Solana versioned transaction") from exc
 
         signer = await self._signer_resolver(wallet_id)
@@ -61,7 +62,7 @@ class PrivyKeychainTransactionSigner:
 
         try:
             signed = await signer.sign_transaction(transaction)
-        except Exception as exc:  # noqa: BLE001 - provider errors must not expose secrets upstream.
+        except Exception as exc:
             raise PrivySigningError("Privy transaction signing failed") from exc
 
         if not getattr(signed, "is_complete", False):
