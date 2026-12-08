@@ -11,7 +11,6 @@ from app.services.auto_protect_coordinator import AutoProtectCoordinator
 from app.services.auto_protect_monitor import AutoProtectMonitor
 from app.services.auto_protect_worker import AutoProtectExitWorker
 from app.services.trading import TradeResult
-from app.services.auto_protect import ProtectAction
 
 
 class FakeBalances:
