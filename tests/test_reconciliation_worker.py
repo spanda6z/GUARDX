@@ -17,22 +17,19 @@ class FakeReconciler:
 @pytest.mark.asyncio
 async def test_worker_survives_cycle_errors_and_can_be_cancelled(monkeypatch):
     reconciler = FakeReconciler()
-    sleeps = 0
     event = asyncio.Event()
+    never = asyncio.Event()
 
     async def fake_sleep(_seconds):
-        nonlocal sleeps
-        sleeps += 1
-        if sleeps == 1:
-            event.set()
-        else:
-            raise asyncio.CancelledError
+        event.set()
+        await never.wait()
 
     monkeypatch.setattr("app.services.reconciliation_worker.asyncio.sleep", fake_sleep)
     task = asyncio.create_task(
         run_reconciliation_worker(reconciler, interval_seconds=5)
     )
     await asyncio.wait_for(event.wait(), timeout=1)
+    task.cancel()
     with pytest.raises(asyncio.CancelledError):
         await task
     assert reconciler.calls == 1
