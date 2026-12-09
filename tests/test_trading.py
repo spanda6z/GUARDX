@@ -94,3 +94,17 @@ async def test_duplicate_action_is_rejected():
     await executor.execute(request())
     with pytest.raises(TradeRejected, match="already"):
         await executor.execute(request())
+
+
+@pytest.mark.asyncio
+async def test_fresh_quote_materially_worse_than_reviewed_quote_is_rejected():
+    repo = FakeRepository()
+    policy = TradePolicy(
+        trading_paused=False,
+        mainnet_enabled=True,
+        max_input_amount=1000,
+        max_quote_deviation_pct=Decimal("0.05"),
+    )
+    executor = TradeExecutor(FakeSwaps(), FakeChain(), repo, policy)
+    with pytest.raises(TradeRejected, match="materially worse"):
+        await executor.execute(request(quoted_output_amount=1000))
