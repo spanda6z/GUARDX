@@ -179,3 +179,43 @@ async def test_manual_trade_balance_must_match_closed_flag(repository):
         await repository.clear_pending_for_manual_trade(
             "manual-invalid", remaining_amount_raw="100", closed=True
         )
+
+
+@pytest.mark.asyncio
+async def test_failed_auto_protect_exit_releases_only_its_own_reservation(repository):
+    await repository.create_position(
+        position_key="failed-exit",
+        user_id="telegram-failed",
+        token_mint="MintFailed",
+        token_amount_raw="700",
+        cost_basis_usd=Decimal(7),
+    )
+    await repository.set_auto_protect("failed-exit", True)
+    assert await repository.reserve_exit(
+        "failed-exit",
+        "failed-action",
+        action="stop_loss",
+        sell_fraction=Decimal(1),
+    )
+
+    with pytest.raises(RuntimeError, match="does not own it"):
+        await repository.release_failed_exit("failed-exit", "different-action")
+
+    position = await repository.get("failed-exit")
+    assert position is not None
+    assert position.pending_action_key == "failed-action"
+    assert position.token_amount_raw == "700"
+
+    await repository.release_failed_exit("failed-exit", "failed-action")
+    position = await repository.get("failed-exit")
+    assert position is not None
+    assert position.pending_action_key is None
+    assert position.pending_action is None
+    assert position.pending_sell_fraction is None
+    assert position.token_amount_raw == "700"
+
+
+@pytest.mark.asyncio
+async def test_failed_exit_release_rejects_unknown_position(repository):
+    with pytest.raises(LookupError, match="Unknown position"):
+        await repository.release_failed_exit("missing-position", "action-1")
