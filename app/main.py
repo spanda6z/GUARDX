@@ -1,10 +1,11 @@
 import logging
 
 from telegram import BotCommand
-from telegram.ext import Application, CallbackQueryHandler, CommandHandler
+from telegram.ext import Application, CallbackQueryHandler, CommandHandler, MessageHandler, filters
 
 from app.bot.handlers import (
-    health, help_command, menu_callback, menu_command, start, wallet_command,
+    basic_command, health, help_command, incoming_message, menu_callback,
+    menu_command, navigation_callback, start, token_callback, wallet_command,
 )
 from app.config import settings
 from app.db.session import build_engine, build_session_factory
@@ -17,10 +18,14 @@ logger = logging.getLogger(__name__)
 async def on_startup(application: Application) -> None:
     await application.bot.set_my_commands([
         BotCommand("start", "Open GUARDX"),
-        BotCommand("menu", "Show the main menu"),
+        BotCommand("buy", "Inspect a token / buy & sell"),
+        BotCommand("positions", "View positions"),
+        BotCommand("orders", "View orders"),
         BotCommand("wallet", "Create or view your wallet"),
+        BotCommand("settings", "Trading settings"),
+        BotCommand("referral", "Referral program"),
         BotCommand("help", "Get help"),
-        BotCommand("health", "Check bot status"),
+        BotCommand("pause", "Pause trading"),
     ])
     if settings.database_url:
         engine = build_engine()
@@ -52,11 +57,20 @@ def build_application() -> Application:
         .build()
     )
     application.add_handler(CommandHandler("start", start))
+    application.add_handler(CommandHandler("buy", basic_command))
+    application.add_handler(CommandHandler("positions", basic_command))
+    application.add_handler(CommandHandler("orders", basic_command))
+    application.add_handler(CommandHandler("settings", basic_command))
+    application.add_handler(CommandHandler("referral", basic_command))
+    application.add_handler(CommandHandler("pause", basic_command))
     application.add_handler(CommandHandler("menu", menu_command))
     application.add_handler(CommandHandler("help", help_command))
     application.add_handler(CommandHandler("wallet", wallet_command))
     application.add_handler(CommandHandler("health", health))
     application.add_handler(CallbackQueryHandler(menu_callback, pattern=r"^menu:"))
+    application.add_handler(CallbackQueryHandler(navigation_callback, pattern=r"^nav:"))
+    application.add_handler(CallbackQueryHandler(token_callback, pattern=r"^token:"))
+    application.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, incoming_message))
     return application
 
 
