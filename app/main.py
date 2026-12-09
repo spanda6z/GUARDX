@@ -118,7 +118,7 @@ def build_application() -> Application:
     application.add_handler(CallbackQueryHandler(menu_callback, pattern=r"^menu:"))
     application.add_handler(CallbackQueryHandler(navigation_callback, pattern=r"^nav:"))
     application.add_handler(CallbackQueryHandler(buy_confirm_callback, pattern=r"^buy:confirm$"))
-    application.add_handler(CallbackQueryHandler(buy_callback, pattern=r"^buy:(0\.05|0\.1|0\.5)$"))
+    application.add_handler(CallbackQueryHandler(buy_callback, pattern=r"^buy:(0\.05|0\.1|0\.5|custom)$"))
     application.add_handler(CallbackQueryHandler(sell_confirm_callback, pattern=r"^sell:confirm$"))
     application.add_handler(CallbackQueryHandler(sell_callback, pattern=r"^sell:(25|50|100)$"))
     application.add_handler(CallbackQueryHandler(token_callback, pattern=r"^token:"))
