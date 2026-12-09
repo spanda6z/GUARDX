@@ -11,6 +11,8 @@ from telegram.ext import ContextTypes
 
 from app.db.wallet_repository import SqlWalletRepository
 from app.services.wallet_vault import WalletVault
+from app.config import settings
+from app.providers.solana_rpc import SolanaRpcProvider
 
 logger = logging.getLogger(__name__)
 SOL_MINT = "So11111111111111111111111111111111111111112"
@@ -36,19 +38,47 @@ def main_menu() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup([
         [InlineKeyboardButton("🟢 Buy & Sell", callback_data="menu:trade")],
         [InlineKeyboardButton("👛 Wallet", callback_data="menu:wallet"),
-         InlineKeyboardButton("⚙️ Settings", callback_data="menu:settings")],
-        [InlineKeyboardButton("❔ Help", callback_data="menu:help"),
-         InlineKeyboardButton("🔄 Refresh", callback_data="nav:home")],
+         InlineKeyboardButton("❔ Help", callback_data="menu:help")],
+        [InlineKeyboardButton("🔄 Refresh", callback_data="nav:home")],
     ])
 
 
 WELCOME_TEXT = (
-    "🛡️ *GUARDX* — Solana trading\n\n"
-    "Balance: checking…\n"
-    "Wallet: not connected\n\n"
-    "Paste a Solana token address to inspect it.\n"
-    "Choose *Buy & Sell* to start."
+    "🛡️ *GUARDX* — Solana trading\\n\\n"
+    "Balance: Unknown\\n"
+    "Wallet: not connected\\n\\n"
+    "Paste a Solana token address to inspect it."
 )
+
+
+async def _dashboard_text(context: ContextTypes.DEFAULT_TYPE, user_id: str | None) -> str:
+    address = None
+    balance = "Unknown"
+    repository: SqlWalletRepository | None = context.application.bot_data.get("wallet_repository")
+    if repository is not None and user_id:
+        try:
+            wallet = await repository.get_for_user(user_id)
+            if wallet and wallet.status == "active" and wallet.address:
+                address = wallet.address
+        except Exception:
+            logger.exception("Could not load dashboard wallet")
+    if address and settings.solana_rpc_url:
+        try:
+            rpc = context.application.bot_data.get("solana_rpc")
+            if rpc is None:
+                rpc = SolanaRpcProvider(settings.solana_rpc_url)
+                context.application.bot_data["solana_rpc"] = rpc
+            lamports = await rpc.get_sol_balance_lamports(address)
+            balance = f"{Decimal(lamports) / Decimal(1_000_000_000):.4f} SOL"
+        except Exception:
+            logger.exception("Could not load dashboard SOL balance")
+    short_address = f"{address[:5]}…{address[-4:]}" if address else "not connected"
+    return (
+        "🛡️ *GUARDX* — Solana trading\\n\\n"
+        f"Balance: {balance}\\n"
+        "Wallet: `" + short_address + "`\\n\\n"
+        "Paste a token address to inspect it."
+    )
 
 
 def _valid_mint(value: str) -> bool:
@@ -155,8 +185,11 @@ async def _token_card(update: Update, context: ContextTypes.DEFAULT_TYPE, mint: 
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if update.effective_message:
+        dashboard = await _dashboard_text(
+            context, str(update.effective_user.id) if update.effective_user else None
+        )
         await update.effective_message.reply_text(
-            f"{WELCOME_TEXT}\n\n{TERMS_TEXT}",
+            f"{dashboard}\n\n{TERMS_TEXT}",
             reply_markup=main_menu(),
             parse_mode="Markdown",
         )
@@ -164,8 +197,11 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 
 async def menu_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if update.effective_message:
+        dashboard = await _dashboard_text(
+            context, str(update.effective_user.id) if update.effective_user else None
+        )
         await update.effective_message.reply_text(
-            WELCOME_TEXT, reply_markup=main_menu(), parse_mode="Markdown"
+            dashboard, reply_markup=main_menu(), parse_mode="Markdown"
         )
 
 
@@ -211,12 +247,11 @@ async def navigation_callback(update: Update, context: ContextTypes.DEFAULT_TYPE
     if not query:
         return
     await query.answer()
-    if query.data == "nav:back":
-        if query.message:
-            await query.message.reply_text(WELCOME_TEXT, reply_markup=main_menu(), parse_mode="Markdown")
-    else:
-        if query.message:
-            await query.message.reply_text(WELCOME_TEXT, reply_markup=main_menu(), parse_mode="Markdown")
+    dashboard = await _dashboard_text(context, str(query.from_user.id))
+    if query.message:
+        await query.message.reply_text(
+            dashboard, reply_markup=main_menu(), parse_mode="Markdown"
+        )
 
 
 async def token_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -295,3 +330,14 @@ async def incoming_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -
     candidate = message.text.strip()
     if _valid_mint(candidate):
         await _token_card(update, context, candidate)
+
+
+
+async def health(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if update.effective_message:
+        state = "PAUSED" if settings.trading_paused else "policy-configured"
+        await update.effective_message.reply_text(
+            "GUARDX process: online\\n"
+            f"Trading: {state}\\n"
+            "Live transaction signing: not enabled"
+        )
