@@ -219,3 +219,35 @@ async def test_failed_auto_protect_exit_releases_only_its_own_reservation(reposi
 async def test_failed_exit_release_rejects_unknown_position(repository):
     with pytest.raises(LookupError, match="Unknown position"):
         await repository.release_failed_exit("missing-position", "action-1")
+
+
+@pytest.mark.asyncio
+async def test_settlement_rejects_non_conserving_token_amounts(repository):
+    await repository.create_position(
+        position_key="conservation",
+        user_id="telegram-conservation",
+        token_mint="MintConservation",
+        token_amount_raw="1000",
+        cost_basis_usd=Decimal(10),
+    )
+    await repository.set_auto_protect("conservation", True)
+    assert await repository.reserve_exit(
+        "conservation", "conservation-action", action="stop_loss", sell_fraction=Decimal(1)
+    )
+
+    with pytest.raises(ValueError, match="conserve"):
+        await repository.settle_reserved_exit(
+            "conservation",
+            "conservation-action",
+            remaining_amount_raw="200",
+            closed=False,
+            signature="confirmed-signature",
+            sold_amount_raw="700",
+            confirmed_slot=99,
+        )
+
+    position = await repository.get("conservation")
+    assert position is not None
+    assert position.token_amount_raw == "1000"
+    assert position.pending_action_key == "conservation-action"
+    assert await repository.list_exit_events("conservation") == []
