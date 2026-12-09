@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from decimal import Decimal
-from typing import Protocol
+from typing import Literal, Protocol
 
 from app.providers.contracts import ChainProvider, SwapProvider, SwapQuote
 
@@ -42,6 +42,7 @@ class TradeRequest:
     input_amount: int
     slippage_bps: int
     action_key: str
+    side: Literal["buy", "sell"] = "buy"
     quoted_output_amount: int | None = None
     user_confirmed: bool = False
 
@@ -71,6 +72,7 @@ class TradeExecutor:
         if not await self._repository.reserve(request.action_key, request.user_id):
             raise TradeRejected("This action has already been processed.")
 
+        submission_started = False
         try:
             quote = await self._swaps.get_quote(
                 request.input_mint,
@@ -80,6 +82,7 @@ class TradeExecutor:
                 request.wallet_address,
             )
             self._validate_quote(quote, request)
+            submission_started = True
             submitted = await self._swaps.submit_swap(request.wallet_id, quote)
             await self._repository.mark_submitted(request.action_key, submitted.signature)
             status = await self._chain.get_transaction_status(submitted.signature)
@@ -97,11 +100,15 @@ class TradeExecutor:
                 request.action_key, submitted.signature, status.slot
             )
             return TradeResult(submitted.signature, True, status.slot)
-        except TradeRejected:  # noqa: TRY203
+        except TradeRejected:
+            if not submission_started:
+                await self._repository.mark_failed(request.action_key, "Trade rejected before submission")
             raise
-        except Exception:  # noqa: TRY203
-            # Do not release the idempotency reservation after an uncertain provider result.
-            # A reconciler must inspect the action/signature before any retry.
+        except Exception:
+            if not submission_started:
+                await self._repository.mark_failed(request.action_key, "Trade preparation failed before submission")
+            # Once submission starts, retain the reservation for reconciliation. The
+            # provider result may be ambiguous and a blind retry could double-spend.
             raise
 
     def _validate_request(self, request: TradeRequest) -> None:
@@ -116,8 +123,12 @@ class TradeExecutor:
             or not request.action_key
         ):
             raise TradeRejected("Missing user, wallet, or idempotency identifier.")
-        if request.input_amount <= 0 or request.input_amount > self._policy.max_input_amount:
-            raise TradeRejected("Trade amount is outside the configured limit.")
+        if request.side not in {"buy", "sell"}:
+            raise TradeRejected("Unsupported trade side.")
+        if request.input_amount <= 0:
+            raise TradeRejected("Trade amount must be greater than zero.")
+        if request.side == "buy" and request.input_amount > self._policy.max_input_amount:
+            raise TradeRejected("Buy amount is outside the configured limit.")
         if not 1 <= request.slippage_bps <= self._policy.max_slippage_bps:
             raise TradeRejected("Slippage exceeds the configured limit.")
         if not Decimal(0) <= self._policy.max_quote_deviation_pct < Decimal(100):
