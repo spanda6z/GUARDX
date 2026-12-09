@@ -344,11 +344,21 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
             parse_mode="Markdown",
         )
         return
+    if section == "wallet" and query.message:
+        await query.message.reply_text(
+            responses["wallet"],
+            reply_markup=InlineKeyboardMarkup([
+                [InlineKeyboardButton("👛 Create / View Wallet", callback_data="wallet:open")],
+                [InlineKeyboardButton("⬅️ Back", callback_data="nav:back"),
+                 InlineKeyboardButton("🏠 Menu", callback_data="nav:home")],
+            ]),
+            parse_mode="Markdown",
+        )
+        return
     body = responses.get(section, WELCOME_TEXT)
     if query.message:
         await query.message.reply_text(
-            body, reply_markup=_nav_keyboard() if section != "trade" else main_menu(),
-            parse_mode="Markdown",
+            body, reply_markup=_nav_keyboard(), parse_mode="Markdown",
         )
 
 
@@ -417,6 +427,15 @@ async def wallet_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
         f"Address: `{encrypted.address}`\n\n"
         "Do not deposit funds yet. Production signing and recovery are not enabled."
     )
+
+
+
+async def wallet_open_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    query = update.callback_query
+    if not query:
+        return
+    await query.answer()
+    await wallet_command(update, context)
 
 
 async def basic_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
