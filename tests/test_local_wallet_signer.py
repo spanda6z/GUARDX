@@ -1,13 +1,15 @@
 import base64
 import secrets
 from types import SimpleNamespace
+
+import pytest
 from solders.hash import Hash
 from solders.keypair import Keypair
 from solders.message import Message
 from solders.signature import Signature
 from solders.transaction import VersionedTransaction
 
-from app.services.local_wallet_signer import LocalWalletTransactionSigner
+from app.services.local_wallet_signer import LocalWalletTransactionSigner, WalletSigningError
 from app.services.wallet_vault import WalletVault
 
 
@@ -67,9 +69,5 @@ async def test_signer_rejects_wallet_not_required_by_transaction():
     unsigned = VersionedTransaction.populate(message, [Signature.default()])
     encoded = base64.b64encode(bytes(unsigned)).decode("ascii")
 
-    try:
+    with pytest.raises(WalletSigningError, match="not a required transaction signer"):
         await signer.sign_transaction("telegram-456", encoded)
-    except Exception as exc:
-        assert "not a required transaction signer" in str(exc)
-    else:
-        raise AssertionError("signer accepted an unrelated transaction")
