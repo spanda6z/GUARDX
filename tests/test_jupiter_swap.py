@@ -88,3 +88,32 @@ def test_quote_rejects_empty_or_invalid_transaction():
         JupiterV2SwapProvider._validate_base64(None, "unsigned transaction")
     with pytest.raises(JupiterApiError, match="invalid unsigned transaction"):
         JupiterV2SwapProvider._validate_base64("not base64!", "unsigned transaction")
+
+
+@pytest.mark.asyncio
+async def test_failed_execute_with_signature_returns_signature_for_chain_reconciliation():
+    signer = FakeSigner()
+
+    async def handler(request):
+        if request.method == "GET":
+            return httpx.Response(
+                200,
+                json={
+                    "inAmount": "1000",
+                    "outAmount": "900",
+                    "priceImpactPct": "0.01",
+                    "transaction": UNSIGNED,
+                    "requestId": "order-123",
+                },
+            )
+        return httpx.Response(
+            200, json={"status": "Failed", "signature": "failed-signature", "error": "slippage"}
+        )
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    provider = JupiterV2SwapProvider(signer, client=client)
+    quote = await provider.get_quote("mint-in", "mint-out", 1000, 50, "WalletPubKey")
+    submitted = await provider.submit_swap("wallet-id", quote)
+    assert submitted.signature == "failed-signature"
+    await provider.close()
+    await client.aclose()
