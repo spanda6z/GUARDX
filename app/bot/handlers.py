@@ -405,12 +405,12 @@ async def buy_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         "output_amount": quote.output_amount,
     }
     review = (
-        "🧾 *Buy quote review*\\n"
-        f"Input: {amount_sol} SOL\\n"
-        f"Expected output: {output_text}\\n"
-        f"Price impact: {quote.price_impact_pct:.3f}%\\n"
-        "Slippage setting: 1.00%\\n"
-        "Network / account fees: Unknown\\n\\n"
+        "🧾 *Buy quote review*\n"
+        f"Input: {amount_sol} SOL\n"
+        f"Expected output: {output_text}\n"
+        f"Price impact: {quote.price_impact_pct:.3f}%\n"
+        "Slippage setting: 1.00%\n"
+        "Network / account fees: Unknown\n\n"
         "This is a live quote preview only. GUARDX has not created or signed a transaction."
     )
     if query.message:
