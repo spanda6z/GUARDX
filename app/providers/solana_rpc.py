@@ -119,3 +119,15 @@ class SolanaRpcProvider:
             slot=slot,
             error=str(err) if failed else None,
         )
+
+    async def get_token_decimals(self, token_mint: str) -> int:
+        if not token_mint:
+            raise ValueError("token_mint is required")
+        result = await self._rpc(
+            "getTokenSupply", [token_mint, {"commitment": "confirmed"}]
+        )
+        value = result.get("value")
+        decimals = value.get("decimals") if isinstance(value, dict) else None
+        if not isinstance(decimals, int) or not 0 <= decimals <= 18:
+            raise SolanaRpcError("getTokenSupply returned invalid token decimals")
+        return decimals
