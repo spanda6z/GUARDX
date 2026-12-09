@@ -131,3 +131,51 @@ class SolanaRpcProvider:
         if not isinstance(decimals, int) or not 0 <= decimals <= 18:
             raise SolanaRpcError("getTokenSupply returned invalid token decimals")
         return decimals
+
+
+    async def get_token_holdings(self, owner_address: str) -> list[tuple[str, int, int]]:
+        """Return non-zero finalized SPL and Token-2022 balances as (mint, raw, decimals)."""
+        if not owner_address:
+            raise ValueError("owner_address is required")
+        programs = (
+            "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+            "TokenzQdBNbLqP5VEhdkAS6EPF5Y2sQyYqz8x3sQ",
+        )
+        totals: dict[str, tuple[int, int]] = {}
+        for program_id in programs:
+            result = await self._rpc(
+                "getTokenAccountsByOwner",
+                [
+                    owner_address,
+                    {"programId": program_id},
+                    {"encoding": "jsonParsed", "commitment": "finalized"},
+                ],
+            )
+            accounts = result.get("value")
+            if not isinstance(accounts, list):
+                raise SolanaRpcError("getTokenAccountsByOwner returned an invalid value")
+            for account in accounts:
+                try:
+                    info = account["account"]["data"]["parsed"]["info"]
+                    mint = info["mint"]
+                    amount = info["tokenAmount"]["amount"]
+                    decimals = info["tokenAmount"]["decimals"]
+                except (KeyError, TypeError) as exc:
+                    raise SolanaRpcError("Token account response is missing parsed fields") from exc
+                if (
+                    not isinstance(mint, str)
+                    or not isinstance(amount, str)
+                    or not amount.isdigit()
+                    or not isinstance(decimals, int)
+                    or not 0 <= decimals <= 18
+                ):
+                    raise SolanaRpcError("Token account response contains invalid parsed fields")
+                previous_raw, previous_decimals = totals.get(mint, (0, decimals))
+                if previous_decimals != decimals:
+                    raise SolanaRpcError("Token mint returned inconsistent decimals")
+                totals[mint] = (previous_raw + int(amount), decimals)
+        return [
+            (mint, raw, decimals)
+            for mint, (raw, decimals) in totals.items()
+            if raw > 0
+        ]
