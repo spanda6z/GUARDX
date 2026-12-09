@@ -108,3 +108,18 @@ async def test_fresh_quote_materially_worse_than_reviewed_quote_is_rejected():
     executor = TradeExecutor(FakeSwaps(), FakeChain(), repo, policy)
     with pytest.raises(TradeRejected, match="materially worse"):
         await executor.execute(request(quoted_output_amount=1000))
+
+
+@pytest.mark.asyncio
+async def test_manual_sell_is_not_limited_by_buy_amount_cap():
+    repo = FakeRepository()
+    policy = TradePolicy(
+        trading_paused=False,
+        mainnet_enabled=True,
+        max_input_amount=100,
+    )
+    executor = TradeExecutor(FakeSwaps(), FakeChain(), repo, policy)
+    result = await executor.execute(
+        request(side="sell", input_amount=10_000, input_mint="TokenMint", output_mint="So11111111111111111111111111111111111111112")
+    )
+    assert result.confirmed is True
