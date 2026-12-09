@@ -208,7 +208,7 @@ async def _token_card(update: Update, context: ContextTypes.DEFAULT_TYPE, mint: 
             f"Market cap: {_fmt_compact(pair.get('marketCap') or pair.get('fdv'))}\n"
             f"Liquidity: {_fmt_compact(liquidity.get('usd'))}\n"
             f"5m: {changes.get('m5', 'Unknown')}%  |  1h: {changes.get('h1', 'Unknown')}%\n"
-            f"Pair age: {pair.get('pairCreatedAt') or 'Unknown'}\n"
+            f"Pair age: {_fmt_pair_age(pair.get('pairCreatedAt'))}\n"
             "Mint authority: Unknown\n"
             "Freeze authority: Unknown\n"
             "Top holders / dev holdings: Unknown\n"
