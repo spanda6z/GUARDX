@@ -452,7 +452,7 @@ async def buy_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         await query.message.reply_text(
             review,
             reply_markup=InlineKeyboardMarkup([
-                [InlineKeyboardButton("Confirm (test flow)", callback_data="buy:confirm")],
+                [InlineKeyboardButton("Confirm buy", callback_data="buy:confirm")],
                 [InlineKeyboardButton("⬅️ Back", callback_data="nav:back"),
                  InlineKeyboardButton("🏠 Menu", callback_data="nav:home")],
             ]),
@@ -552,7 +552,7 @@ async def sell_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
         await query.message.reply_text(
             review,
             reply_markup=InlineKeyboardMarkup([
-                [InlineKeyboardButton("Confirm (test flow)", callback_data="sell:confirm")],
+                [InlineKeyboardButton("Confirm sell", callback_data="sell:confirm")],
                 [InlineKeyboardButton("⬅️ Back", callback_data="nav:back"),
                  InlineKeyboardButton("🏠 Menu", callback_data="nav:home")],
             ]),
