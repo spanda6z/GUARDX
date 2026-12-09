@@ -121,3 +121,23 @@ async def test_token_balance_rejects_malformed_raw_amount() -> None:
         rpc = SolanaRpcProvider("https://rpc.example", http_client=client)
         with pytest.raises(SolanaRpcError):
             await rpc.get_token_balance_raw("Owner", "TokenMint")
+
+
+@pytest.mark.asyncio
+async def test_get_token_decimals_reads_mint_supply() -> None:
+    async def handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        assert body["method"] == "getTokenSupply"
+        assert body["params"][0] == "TokenMint"
+        return httpx.Response(
+            200,
+            json={
+                "jsonrpc": "2.0",
+                "id": body["id"],
+                "result": {"value": {"amount": "123456", "decimals": 6}},
+            },
+        )
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        rpc = SolanaRpcProvider("https://rpc.example", http_client=client)
+        assert await rpc.get_token_decimals("TokenMint") == 6
