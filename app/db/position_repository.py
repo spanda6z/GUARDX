@@ -205,6 +205,17 @@ class SqlPositionRepository:
                 raise LookupError("Position exit reservation is missing or no longer owned")
             reserved_action = position.pending_action
             reserved_fraction = position.pending_sell_fraction
+            if closed != (int(remaining_amount_raw) == 0):
+                raise ValueError("closed must match whether the remaining token balance is zero")
+            original_amount = int(position.token_amount_raw)
+            if int(sold_amount_raw) + int(remaining_amount_raw) != original_amount:
+                raise ValueError(
+                    "sold and remaining token amounts must conserve the pre-exit position balance"
+                )
+            if initials_recovered and reserved_action != "recover_initials":
+                raise ValueError(
+                    "initials_recovered can only be set by a recover_initials exit"
+                )
             result = await session.execute(
                 update(Position)
                 .where(
