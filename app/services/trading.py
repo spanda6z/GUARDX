@@ -29,6 +29,7 @@ class TradePolicy:
     max_input_amount: int = 0
     max_slippage_bps: int = 100
     max_price_impact_pct: Decimal = Decimal(3)
+    max_quote_deviation_pct: Decimal = Decimal("2")
 
 
 @dataclass(frozen=True)
@@ -41,6 +42,7 @@ class TradeRequest:
     input_amount: int
     slippage_bps: int
     action_key: str
+    quoted_output_amount: int | None = None
     user_confirmed: bool = False
 
 
@@ -118,6 +120,10 @@ class TradeExecutor:
             raise TradeRejected("Trade amount is outside the configured limit.")
         if not 1 <= request.slippage_bps <= self._policy.max_slippage_bps:
             raise TradeRejected("Slippage exceeds the configured limit.")
+        if not Decimal(0) <= self._policy.max_quote_deviation_pct < Decimal(100):
+            raise TradeRejected("Quote deviation policy is invalid.")
+        if request.quoted_output_amount is not None and request.quoted_output_amount <= 0:
+            raise TradeRejected("The reviewed quote output is invalid.")
         if not request.input_mint or not request.output_mint:
             raise TradeRejected("Both token mints are required.")
         if request.input_mint == request.output_mint:
@@ -133,3 +139,9 @@ class TradeExecutor:
             raise TradeRejected("Quote does not match the confirmed trade request.")
         if quote.price_impact_pct < 0 or quote.price_impact_pct > self._policy.max_price_impact_pct:
             raise TradeRejected("Quote price impact exceeds the configured limit.")
+        if request.quoted_output_amount is not None:
+            floor = Decimal(request.quoted_output_amount) * (
+                Decimal(1) - self._policy.max_quote_deviation_pct / Decimal(100)
+            )
+            if Decimal(quote.output_amount) < floor:
+                raise TradeRejected("Fresh quote is materially worse than the reviewed quote.")
