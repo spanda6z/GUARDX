@@ -5,6 +5,7 @@ from telegram.ext import Application, CallbackQueryHandler, CommandHandler, Mess
 
 from app.bot.handlers import (
     basic_command, buy_callback, buy_confirm_callback, health, help_command, incoming_message, menu_callback,
+    sell_callback, sell_confirm_callback,
     menu_command, navigation_callback, start, token_callback, wallet_command,
 )
 from app.config import settings
@@ -71,6 +72,8 @@ def build_application() -> Application:
     application.add_handler(CallbackQueryHandler(navigation_callback, pattern=r"^nav:"))
     application.add_handler(CallbackQueryHandler(buy_confirm_callback, pattern=r"^buy:confirm$"))
     application.add_handler(CallbackQueryHandler(buy_callback, pattern=r"^buy:(0\.05|0\.1|0\.5)$"))
+    application.add_handler(CallbackQueryHandler(sell_confirm_callback, pattern=r"^sell:confirm$"))
+    application.add_handler(CallbackQueryHandler(sell_callback, pattern=r"^sell:(25|50|100)$"))
     application.add_handler(CallbackQueryHandler(token_callback, pattern=r"^token:"))
     application.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, incoming_message))
     return application
