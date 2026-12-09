@@ -124,22 +124,37 @@ class SqlPositionRepository:
             )
             return result.rowcount == 1
 
-    async def finish_exit(
-        self, position_key: str, *, remaining_amount_raw: str, closed: bool
-    ) -> None:
-        if not remaining_amount_raw.isdigit():
-            raise ValueError("remaining_amount_raw must be a non-negative integer string")
-        await self._update(
-            position_key,
-            {
-                "token_amount_raw": remaining_amount_raw,
-                "peak_value_usd": Decimal(0),
-                "status": "closed" if closed else "open",
-                "pending_action_key": None,
-                "pending_action": None,
-                "pending_sell_fraction": None,
-            },
-        )
+    async def release_failed_exit(self, position_key: str, action_key: str) -> None:
+        """Release a position lock only after the owning transaction is confirmed failed.
+
+        This deliberately does not change token amounts, cost basis, or peak value.
+        A pending/unknown transaction must remain locked for reconciliation.
+        """
+        if not action_key or len(action_key) > 128:
+            raise ValueError("action_key must contain 1–128 characters")
+        async with self._sessions() as session, session.begin():
+            result = await session.execute(
+                update(Position)
+                .where(
+                    Position.position_key == position_key,
+                    Position.status == "open",
+                    Position.pending_action_key == action_key,
+                )
+                .values(
+                    pending_action_key=None,
+                    pending_action=None,
+                    pending_sell_fraction=None,
+                )
+            )
+            if result.rowcount != 1:
+                exists = await session.scalar(
+                    select(Position.id).where(Position.position_key == position_key)
+                )
+                if exists is None:
+                    raise LookupError(f"Unknown position: {position_key}")
+                raise RuntimeError(
+                    "Cannot release Auto-Protect reservation: action key does not own it"
+                )
 
     async def settle_reserved_exit(
         self,
@@ -190,6 +205,17 @@ class SqlPositionRepository:
                 raise LookupError("Position exit reservation is missing or no longer owned")
             reserved_action = position.pending_action
             reserved_fraction = position.pending_sell_fraction
+            if closed != (int(remaining_amount_raw) == 0):
+                raise ValueError("closed must match whether the remaining token balance is zero")
+            original_amount = int(position.token_amount_raw)
+            if int(sold_amount_raw) + int(remaining_amount_raw) != original_amount:
+                raise ValueError(
+                    "sold and remaining token amounts must conserve the pre-exit position balance"
+                )
+            if initials_recovered and reserved_action != "recover_initials":
+                raise ValueError(
+                    "initials_recovered can only be set by a recover_initials exit"
+                )
             result = await session.execute(
                 update(Position)
                 .where(

@@ -1,3 +1,4 @@
+import asyncio
 import logging
 from decimal import Decimal
 
@@ -23,12 +24,15 @@ from app.bot.handlers import (
     wallet_open_callback,
 )
 from app.config import settings
+from app.db.position_repository import SqlPositionRepository
 from app.db.session import build_engine, build_session_factory
 from app.db.trade_repository import SqlTradeRepository
 from app.db.wallet_repository import SqlWalletRepository
 from app.providers.jupiter_swap import JupiterV2SwapProvider
 from app.providers.solana_rpc import SolanaRpcProvider
 from app.services.local_wallet_signer import LocalWalletTransactionSigner
+from app.services.reconciliation_worker import run_reconciliation_worker
+from app.services.trade_reconciliation import TradeReconciler
 from app.services.trading import TradeExecutor, TradePolicy
 from app.services.wallet_vault import WalletVault
 
@@ -54,6 +58,20 @@ async def on_startup(application: Application) -> None:
         application.bot_data["database_engine"] = engine
         application.bot_data["wallet_repository"] = SqlWalletRepository(sessions)
         application.bot_data["trade_repository"] = SqlTradeRepository(sessions)
+        application.bot_data["position_repository"] = SqlPositionRepository(sessions)
+
+    # Reconciliation is read-only with respect to signing/broadcasting and must run
+    # even while trading is paused or the wallet encryption key is unavailable.
+    if sessions is not None and settings.solana_rpc_url:
+        chain_provider = SolanaRpcProvider(settings.solana_rpc_url)
+        application.bot_data["solana_rpc"] = chain_provider
+        reconciler = TradeReconciler(
+            application.bot_data["trade_repository"], chain_provider
+        )
+        application.bot_data["reconciliation_task"] = asyncio.create_task(
+            run_reconciliation_worker(reconciler, interval_seconds=30, batch_size=100),
+            name="guardx-trade-reconciliation",
+        )
 
     if settings.wallet_encryption_key:
         vault = WalletVault(settings.wallet_encryption_key)
@@ -64,27 +82,40 @@ async def on_startup(application: Application) -> None:
         logger.warning("Wallet creation disabled: WALLET_ENCRYPTION_KEY is not configured.")
 
     wallet_repository = application.bot_data.get("wallet_repository")
-    if sessions is not None and wallet_repository is not None and vault is not None and settings.solana_rpc_url:
+    if (
+        sessions is not None
+        and wallet_repository is not None
+        and vault is not None
+        and settings.solana_rpc_url
+    ):
         signer = LocalWalletTransactionSigner(wallet_repository, vault)
         swap_provider = JupiterV2SwapProvider(signer, api_key=settings.jupiter_api_key)
-        chain_provider = SolanaRpcProvider(settings.solana_rpc_url)
         trade_executor = TradeExecutor(
             swap_provider,
-            chain_provider,
+            application.bot_data["solana_rpc"],
             application.bot_data["trade_repository"],
             TradePolicy(
+                # Deliberately hard-disabled pending security review and end-to-end tests.
                 trading_paused=True,
                 mainnet_enabled=False,
-                max_input_amount=int(Decimal(str(settings.operator_max_buy_sol)) * Decimal(1_000_000_000)),
+                max_input_amount=int(
+                    Decimal(str(settings.operator_max_buy_sol)) * Decimal(1_000_000_000)
+                ),
             ),
         )
         application.bot_data["swap_provider"] = swap_provider
-        application.bot_data["solana_rpc"] = chain_provider
         application.bot_data["trade_executor"] = trade_executor
-        logger.info("Trade execution dependencies wired; mainnet execution remains hard-disabled.")
+        logger.info("Trade dependencies wired; live execution remains hard-disabled.")
 
 
 async def on_shutdown(application: Application) -> None:
+    task = application.bot_data.get("reconciliation_task")
+    if task is not None:
+        task.cancel()
+        try:
+            await task
+        except asyncio.CancelledError:
+            pass
     swap_provider = application.bot_data.get("swap_provider")
     if swap_provider is not None:
         await swap_provider.close()
