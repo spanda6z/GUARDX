@@ -131,10 +131,14 @@ class JupiterV2SwapProvider:
 
         if not isinstance(result, dict):
             raise JupiterApiError("Jupiter execute response must be an object")
-        if result.get("status") != "Success":
+        status = result.get("status")
+        signature = result.get("signature")
+        if status == "Failed" and isinstance(signature, str) and signature:
+            # Preserve the signature so the caller can verify the on-chain failure.
+            return SubmittedTransaction(signature=signature)
+        if status != "Success":
             detail = result.get("error") or result.get("code") or "unknown execution failure"
             raise JupiterApiError(f"Jupiter reported swap failure: {detail}")
-        signature = result.get("signature")
         if not isinstance(signature, str) or not signature:
             raise JupiterApiError("Jupiter reported success without a transaction signature")
         return SubmittedTransaction(signature=signature)
