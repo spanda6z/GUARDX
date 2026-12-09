@@ -505,8 +505,8 @@ async def buy_confirm_callback(update: Update, context: ContextTypes.DEFAULT_TYP
         context.user_data.pop("pending_buy_review", None)
         if query.message:
             await query.message.reply_text(
-                "✅ Buy confirmed on-chain.\\n"
-                f"Signature: `{result.signature}`\\n"
+                "✅ Buy confirmed on-chain.\n"
+                f"Signature: `{result.signature}`\n"
                 f"https://solscan.io/tx/{result.signature}",
                 reply_markup=_nav_keyboard(),
             )
@@ -514,7 +514,7 @@ async def buy_confirm_callback(update: Update, context: ContextTypes.DEFAULT_TYP
         context.user_data.pop("pending_buy_review", None)
         if query.message:
             await query.message.reply_text(
-                f"⛔ Order not executed: {exc}\\nNo funds were moved.",
+                f"⛔ Order not executed: {exc}\nNo funds were moved.",
                 reply_markup=_nav_keyboard(),
             )
     except Exception:
@@ -649,8 +649,8 @@ async def sell_confirm_callback(update: Update, context: ContextTypes.DEFAULT_TY
         context.user_data.pop("pending_sell_review", None)
         if query.message:
             await query.message.reply_text(
-                "✅ Sell confirmed on-chain.\\n"
-                f"Signature: `{result.signature}`\\n"
+                "✅ Sell confirmed on-chain.\n"
+                f"Signature: `{result.signature}`\n"
                 f"https://solscan.io/tx/{result.signature}",
                 reply_markup=_nav_keyboard(),
             )
@@ -658,7 +658,7 @@ async def sell_confirm_callback(update: Update, context: ContextTypes.DEFAULT_TY
         context.user_data.pop("pending_sell_review", None)
         if query.message:
             await query.message.reply_text(
-                f"⛔ Sell not executed: {exc}\\nYour tokens were not sold.",
+                f"⛔ Sell not executed: {exc}\nYour tokens were not sold.",
                 reply_markup=_nav_keyboard(),
             )
     except Exception:
