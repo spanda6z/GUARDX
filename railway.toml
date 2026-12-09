@@ -2,6 +2,6 @@
 buildCommand = "python -m pip install --target=/app/vendor ."
 
 [deploy]
-startCommand = "PYTHONPATH=/app/vendor alembic upgrade head && PYTHONPATH=/app/vendor python -m app.main"
+startCommand = "PYTHONPATH=/app/vendor python -m alembic upgrade head && PYTHONPATH=/app/vendor python -m app.main"
 restartPolicyType = "ON_FAILURE"
 restartPolicyMaxRetries = 10
