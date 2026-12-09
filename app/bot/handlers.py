@@ -144,6 +144,24 @@ async def _token_card(update: Update, context: ContextTypes.DEFAULT_TYPE, mint: 
         logger.exception("Token market-data lookup failed")
         pair = None
 
+    token_balance_raw = 0
+    user_balance_text = "Unknown"
+    wallet_repository: SqlWalletRepository | None = context.application.bot_data.get("wallet_repository")
+    if wallet_repository is not None and update.effective_user and settings.solana_rpc_url:
+        try:
+            wallet = await wallet_repository.get_for_user(str(update.effective_user.id))
+            if wallet and wallet.status == "active" and wallet.address:
+                rpc = context.application.bot_data.get("solana_rpc")
+                if rpc is None:
+                    rpc = SolanaRpcProvider(settings.solana_rpc_url)
+                    context.application.bot_data["solana_rpc"] = rpc
+                token_balance_raw = await rpc.get_token_balance_raw(wallet.address, mint)
+                decimals = await rpc.get_token_decimals(mint)
+                balance_amount = Decimal(token_balance_raw) / (Decimal(10) ** decimals)
+                user_balance_text = f"{balance_amount:,.{min(decimals, 8)}f} tokens"
+        except Exception:
+            logger.exception("Could not read user's on-chain token balance")
+
     if pair is None:
         text = (
             "🪙 *Token lookup*\n"
@@ -177,15 +195,22 @@ async def _token_card(update: Update, context: ContextTypes.DEFAULT_TYPE, mint: 
             "Auto-Protect: Off\n\n"
             "Market data source: DexScreener. Authority and holder checks are not connected."
         )
-    keyboard = InlineKeyboardMarkup([
-        [
-            InlineKeyboardButton("Buy 0.05 SOL", callback_data="buy:0.05"),
-            InlineKeyboardButton("Buy 0.1 SOL", callback_data="buy:0.1"),
-            InlineKeyboardButton("Buy 0.5 SOL", callback_data="buy:0.5"),
-        ],
+    keyboard_rows = [[
+        InlineKeyboardButton("Buy 0.05 SOL", callback_data="buy:0.05"),
+        InlineKeyboardButton("Buy 0.1 SOL", callback_data="buy:0.1"),
+        InlineKeyboardButton("Buy 0.5 SOL", callback_data="buy:0.5"),
+    ]]
+    if token_balance_raw > 0:
+        keyboard_rows.append([
+            InlineKeyboardButton("Sell 25%", callback_data="sell:25"),
+            InlineKeyboardButton("Sell 50%", callback_data="sell:50"),
+            InlineKeyboardButton("Sell 100%", callback_data="sell:100"),
+        ])
+    keyboard_rows.extend([
         [InlineKeyboardButton("🔄 Refresh", callback_data="token:refresh")],
         [InlineKeyboardButton("🏠 Menu", callback_data="nav:home")],
     ])
+    keyboard = InlineKeyboardMarkup(keyboard_rows)
     await message.reply_text(text, reply_markup=keyboard, parse_mode="Markdown")
 
 
@@ -452,5 +477,102 @@ async def buy_confirm_callback(update: Update, context: ContextTypes.DEFAULT_TYP
             "⛔ Trading is paused and transaction signing is not connected. "
             "Your confirmation was recorded only as a UI test; no transaction was created, "
             "signed, or sent. No funds were moved.",
+            reply_markup=_nav_keyboard(),
+        )
+
+
+
+async def sell_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    query = update.callback_query
+    if not query:
+        return
+    await query.answer()
+    parts = (query.data or "").split(":")
+    if len(parts) != 2 or parts[1] not in {"25", "50", "100"}:
+        return
+    mint = context.user_data.get("last_token_mint")
+    user = query.from_user
+    repository: SqlWalletRepository | None = context.application.bot_data.get("wallet_repository")
+    if not mint or repository is None or not settings.solana_rpc_url:
+        if query.message:
+            await query.message.reply_text("Wallet or token balance data is unavailable. No sale was prepared.")
+        return
+    try:
+        wallet = await repository.get_for_user(str(user.id))
+        if not wallet or wallet.status != "active" or not wallet.address:
+            raise ValueError("No active GUARDX wallet")
+        rpc = context.application.bot_data.get("solana_rpc")
+        if rpc is None:
+            rpc = SolanaRpcProvider(settings.solana_rpc_url)
+            context.application.bot_data["solana_rpc"] = rpc
+        balance_raw = await rpc.get_token_balance_raw(wallet.address, str(mint))
+        decimals = await rpc.get_token_decimals(str(mint))
+        sell_raw = balance_raw * int(parts[1]) // 100
+        if sell_raw <= 0:
+            raise ValueError("No token balance available to sell")
+        client = JupiterV2QuoteClient(api_key=settings.jupiter_api_key)
+        try:
+            quote = await client.get_quote(
+                str(mint), SOL_MINT, sell_raw, slippage_bps=100
+            )
+        finally:
+            await client.close()
+    except Exception:
+        logger.exception("Sell quote preview failed")
+        if query.message:
+            await query.message.reply_text(
+                "Could not prepare a verified sell quote. No transaction was created or sent.",
+                reply_markup=_nav_keyboard(),
+            )
+        return
+
+    divisor = Decimal(10) ** decimals
+    token_amount = Decimal(sell_raw) / divisor
+    expected_sol = Decimal(quote.output_amount) / Decimal(1_000_000_000)
+    minimum_raw = quote.route_payload.get("otherAmountThreshold")
+    minimum_sol = (
+        Decimal(str(minimum_raw)) / Decimal(1_000_000_000)
+        if minimum_raw is not None else None
+    )
+    context.user_data["pending_sell_review"] = {
+        "mint": str(mint), "sell_raw": sell_raw, "percentage": parts[1]
+    }
+    fee_bps = quote.route_payload.get("feeBps")
+    review = (
+        "🧾 *Sell quote review*\\n"
+        f"Sell: {parts[1]}% ({token_amount:,.{min(decimals, 8)}f} tokens)\\n"
+        f"Expected: {expected_sol:.6f} SOL\\n"
+        f"Minimum: {f'{minimum_sol:.6f} SOL' if minimum_sol is not None else 'Unknown'}\\n"
+        f"Price impact: {quote.price_impact_pct:.3f}%\\n"
+        f"Jupiter fee: {fee_bps if isinstance(fee_bps, int) else 'Unknown'} bps\\n"
+        "Network fees: Unknown\\n\\n"
+        "This is a live quote preview only. No transaction has been created or signed."
+    )
+    if query.message:
+        await query.message.reply_text(
+            review,
+            reply_markup=InlineKeyboardMarkup([
+                [InlineKeyboardButton("Confirm (test flow)", callback_data="sell:confirm")],
+                [InlineKeyboardButton("⬅️ Back", callback_data="nav:back"),
+                 InlineKeyboardButton("🏠 Menu", callback_data="nav:home")],
+            ]),
+            parse_mode="Markdown",
+        )
+
+
+async def sell_confirm_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    query = update.callback_query
+    if not query:
+        return
+    await query.answer()
+    pending = context.user_data.pop("pending_sell_review", None)
+    if not pending:
+        if query.message:
+            await query.message.reply_text("Sell quote expired. Refresh the token and request a new quote.")
+        return
+    if query.message:
+        await query.message.reply_text(
+            "⛔ Trading is paused and transaction signing is not connected. "
+            "No transaction was created, signed, or sent. Your tokens are unchanged.",
             reply_markup=_nav_keyboard(),
         )
