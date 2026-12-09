@@ -209,17 +209,24 @@ async def _token_card(update: Update, context: ContextTypes.DEFAULT_TYPE, mint: 
             "No verified market pair was returned. This is not a safety assessment."
         )
     else:
-        base = pair.get("baseToken") or {}
-        changes = pair.get("priceChange") or {}
-        liquidity = pair.get("liquidity") or {}
+        base = pair.get("baseToken")
+        base = base if isinstance(base, dict) else {}
+        changes = pair.get("priceChange")
+        changes = changes if isinstance(changes, dict) else {}
+        liquidity = pair.get("liquidity")
+        liquidity = liquidity if isinstance(liquidity, dict) else {}
+        token_name = escape_markdown(str(base.get("name") or "Unknown"), version=1)
+        token_symbol = escape_markdown(str(base.get("symbol") or "Unknown"), version=1)
+        change_5m = changes.get("m5") if changes.get("m5") is not None else "Unknown"
+        change_1h = changes.get("h1") if changes.get("h1") is not None else "Unknown"
         text = (
             "🪙 *Token overview*\n"
-            f"{base.get('name') or 'Unknown'} ({base.get('symbol') or 'Unknown'})\n"
+            f"{token_name} ({token_symbol})\n"
             f"CA: `{mint}`\n\n"
             f"Price: {_fmt_usd(pair.get('priceUsd'))}\n"
             f"Market cap: {_fmt_compact(pair.get('marketCap') or pair.get('fdv'))}\n"
             f"Liquidity: {_fmt_compact(liquidity.get('usd'))}\n"
-            f"5m: {changes.get('m5', 'Unknown')}%  |  1h: {changes.get('h1', 'Unknown')}%\n"
+            f"5m: {change_5m}%  |  1h: {change_1h}%\n"
             f"Pair age: {_fmt_pair_age(pair.get('pairCreatedAt'))}\n"
             "Mint authority: Unknown\n"
             "Freeze authority: Unknown\n"
