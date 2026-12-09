@@ -141,6 +141,16 @@ def _fmt_compact(value: object) -> str:
         return "Unknown"
 
 
+def _pair_liquidity_usd(pair: dict[str, object]) -> float:
+    liquidity = pair.get("liquidity")
+    if not isinstance(liquidity, dict):
+        return 0.0
+    try:
+        return max(0.0, float(liquidity.get("usd") or 0))
+    except (TypeError, ValueError):
+        return 0.0
+
+
 async def _fetch_token_data(mint: str) -> dict[str, object] | None:
     async with httpx.AsyncClient(timeout=8.0, follow_redirects=True) as client:
         response = await client.get(DEXSCREENER_TOKEN_URL.format(mint))
@@ -158,10 +168,7 @@ async def _fetch_token_data(mint: str) -> dict[str, object] | None:
     if not pairs:
         return None
     # Highest-liquidity pair avoids selecting a dust pool as the token's headline market.
-    pairs.sort(
-        key=lambda pair: float((pair.get("liquidity") or {}).get("usd") or 0),
-        reverse=True,
-    )
+    pairs.sort(key=_pair_liquidity_usd, reverse=True)
     return pairs[0]
 
 
