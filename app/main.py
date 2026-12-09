@@ -11,7 +11,13 @@ from app.bot.handlers import (
 from app.config import settings
 from app.db.session import build_engine, build_session_factory
 from app.db.wallet_repository import SqlWalletRepository
+from app.db.trade_repository import SqlTradeRepository
+from app.providers.jupiter_swap import JupiterV2SwapProvider
+from app.providers.solana_rpc import SolanaRpcProvider
+from app.services.local_wallet_signer import LocalWalletTransactionSigner
+from app.services.trading import TradeExecutor, TradePolicy
 from app.services.wallet_vault import WalletVault
+from decimal import Decimal
 
 logger = logging.getLogger(__name__)
 
@@ -28,20 +34,47 @@ async def on_startup(application: Application) -> None:
         BotCommand("help", "Get help"),
         BotCommand("pause", "Pause trading"),
     ])
+    sessions = None
     if settings.database_url:
         engine = build_engine()
+        sessions = build_session_factory(engine)
         application.bot_data["database_engine"] = engine
-        application.bot_data["wallet_repository"] = SqlWalletRepository(
-            build_session_factory(engine)
-        )
+        application.bot_data["wallet_repository"] = SqlWalletRepository(sessions)
+        application.bot_data["trade_repository"] = SqlTradeRepository(sessions)
+
     if settings.wallet_encryption_key:
-        application.bot_data["wallet_vault"] = WalletVault(settings.wallet_encryption_key)
+        vault = WalletVault(settings.wallet_encryption_key)
+        application.bot_data["wallet_vault"] = vault
     else:
+        vault = None
         application.bot_data["wallet_vault"] = None
         logger.warning("Wallet creation disabled: WALLET_ENCRYPTION_KEY is not configured.")
 
+    wallet_repository = application.bot_data.get("wallet_repository")
+    if sessions is not None and wallet_repository is not None and vault is not None and settings.solana_rpc_url:
+        signer = LocalWalletTransactionSigner(wallet_repository, vault)
+        swap_provider = JupiterV2SwapProvider(signer, api_key=settings.jupiter_api_key)
+        chain_provider = SolanaRpcProvider(settings.solana_rpc_url)
+        trade_executor = TradeExecutor(
+            swap_provider,
+            chain_provider,
+            application.bot_data["trade_repository"],
+            TradePolicy(
+                trading_paused=True,
+                mainnet_enabled=False,
+                max_input_amount=int(Decimal(str(settings.operator_max_buy_sol)) * Decimal(1_000_000_000)),
+            ),
+        )
+        application.bot_data["swap_provider"] = swap_provider
+        application.bot_data["solana_rpc"] = chain_provider
+        application.bot_data["trade_executor"] = trade_executor
+        logger.info("Trade execution dependencies wired; mainnet execution remains hard-disabled.")
+
 
 async def on_shutdown(application: Application) -> None:
+    swap_provider = application.bot_data.get("swap_provider")
+    if swap_provider is not None:
+        await swap_provider.close()
     engine = application.bot_data.get("database_engine")
     if engine is not None:
         await engine.dispose()
