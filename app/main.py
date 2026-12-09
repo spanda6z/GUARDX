@@ -1,23 +1,36 @@
 import logging
+from decimal import Decimal
 
 from telegram import BotCommand
 from telegram.ext import Application, CallbackQueryHandler, CommandHandler, MessageHandler, filters
 
 from app.bot.handlers import (
-    basic_command, buy_callback, buy_confirm_callback, health, help_command, incoming_message, menu_callback,
-    sell_callback, sell_confirm_callback, wallet_open_callback,
-    menu_command, navigation_callback, positions_command, start, token_callback, wallet_command,
+    basic_command,
+    buy_callback,
+    buy_confirm_callback,
+    health,
+    help_command,
+    incoming_message,
+    menu_callback,
+    menu_command,
+    navigation_callback,
+    positions_command,
+    sell_callback,
+    sell_confirm_callback,
+    start,
+    token_callback,
+    wallet_command,
+    wallet_open_callback,
 )
 from app.config import settings
 from app.db.session import build_engine, build_session_factory
-from app.db.wallet_repository import SqlWalletRepository
 from app.db.trade_repository import SqlTradeRepository
+from app.db.wallet_repository import SqlWalletRepository
 from app.providers.jupiter_swap import JupiterV2SwapProvider
 from app.providers.solana_rpc import SolanaRpcProvider
 from app.services.local_wallet_signer import LocalWalletTransactionSigner
 from app.services.trading import TradeExecutor, TradePolicy
 from app.services.wallet_vault import WalletVault
-from decimal import Decimal
 
 logger = logging.getLogger(__name__)
 
