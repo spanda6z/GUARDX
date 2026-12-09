@@ -44,9 +44,9 @@ def main_menu() -> InlineKeyboardMarkup:
 
 
 WELCOME_TEXT = (
-    "🛡️ *GUARDX* — Solana trading\\n\\n"
-    "Balance: Unknown\\n"
-    "Wallet: not connected\\n\\n"
+    "🛡️ *GUARDX* — Solana trading\n\n"
+    "Balance: Unknown\n"
+    "Wallet: not connected\n\n"
     "Paste a Solana token address to inspect it."
 )
 
@@ -74,9 +74,9 @@ async def _dashboard_text(context: ContextTypes.DEFAULT_TYPE, user_id: str | Non
             logger.exception("Could not load dashboard SOL balance")
     short_address = f"{address[:5]}…{address[-4:]}" if address else "not connected"
     return (
-        "🛡️ *GUARDX* — Solana trading\\n\\n"
-        f"Balance: {balance}\\n"
-        "Wallet: `" + short_address + "`\\n\\n"
+        "🛡️ *GUARDX* — Solana trading\n\n"
+        f"Balance: {balance}\n"
+        "Wallet: `" + short_address + "`\n\n"
         "Paste a token address to inspect it."
     )
 
@@ -337,7 +337,7 @@ async def health(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if update.effective_message:
         state = "PAUSED" if settings.trading_paused else "policy-configured"
         await update.effective_message.reply_text(
-            "GUARDX process: online\\n"
-            f"Trading: {state}\\n"
+            "GUARDX process: online\n"
+            f"Trading: {state}\n"
             "Live transaction signing: not enabled"
         )
