@@ -1,8 +1,6 @@
 import base64
 import secrets
 from types import SimpleNamespace
-
-import base58
 from solders.hash import Hash
 from solders.keypair import Keypair
 from solders.message import Message
