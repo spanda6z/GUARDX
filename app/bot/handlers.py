@@ -387,6 +387,9 @@ async def buy_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         await client.close()
 
     output_text = f"{quote.output_amount:,} raw token units"
+    minimum_output_text = "Unknown"
+    router = str(quote.route_payload.get("router") or "Unknown")
+    fee_bps = quote.route_payload.get("feeBps")
     try:
         rpc = context.application.bot_data.get("solana_rpc")
         if rpc is None and settings.solana_rpc_url:
@@ -394,8 +397,13 @@ async def buy_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
             context.application.bot_data["solana_rpc"] = rpc
         if rpc is not None:
             decimals = await rpc.get_token_decimals(str(mint))
-            output = Decimal(quote.output_amount) / (Decimal(10) ** decimals)
+            divisor = Decimal(10) ** decimals
+            output = Decimal(quote.output_amount) / divisor
             output_text = f"{output:,.{min(decimals, 8)}f} tokens"
+            threshold = quote.route_payload.get("otherAmountThreshold")
+            if threshold is not None:
+                minimum = Decimal(str(threshold)) / divisor
+                minimum_output_text = f"{minimum:,.{min(decimals, 8)}f} tokens"
     except Exception:
         logger.exception("Could not resolve output token decimals")
 
@@ -408,7 +416,9 @@ async def buy_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         "🧾 *Buy quote review*\n"
         f"Input: {amount_sol} SOL\n"
         f"Expected output: {output_text}\n"
+        f"Minimum output: {minimum_output_text}\n"
         f"Price impact: {quote.price_impact_pct:.3f}%\n"
+        f"Router: {router} | Jupiter fee: {fee_bps if isinstance(fee_bps, int) else 'Unknown'} bps\n"
         "Slippage setting: 1.00%\n"
         "Network / account fees: Unknown\n\n"
         "This is a live quote preview only. GUARDX has not created or signed a transaction."
