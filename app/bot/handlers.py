@@ -41,8 +41,9 @@ def main_menu() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup([
         [InlineKeyboardButton("🟢 Buy & Sell", callback_data="menu:trade")],
         [InlineKeyboardButton("👛 Wallet", callback_data="menu:wallet"),
-         InlineKeyboardButton("❔ Help", callback_data="menu:help")],
-        [InlineKeyboardButton("🔄 Refresh", callback_data="nav:home")],
+         InlineKeyboardButton("📊 Positions", callback_data="menu:positions")],
+        [InlineKeyboardButton("❔ Help", callback_data="menu:help"),
+         InlineKeyboardButton("🔄 Refresh", callback_data="nav:home")],
     ])
 
 
@@ -217,6 +218,56 @@ async def _token_card(update: Update, context: ContextTypes.DEFAULT_TYPE, mint: 
     await message.reply_text(text, reply_markup=keyboard, parse_mode="Markdown")
 
 
+
+async def _positions_report(context: ContextTypes.DEFAULT_TYPE, user_id: str) -> str:
+    repository: SqlWalletRepository | None = context.application.bot_data.get("wallet_repository")
+    if repository is None or not settings.solana_rpc_url:
+        return "📊 Positions\\nOn-chain wallet data is not configured."
+    try:
+        wallet = await repository.get_for_user(user_id)
+        if not wallet or wallet.status != "active" or not wallet.address:
+            return "📊 Positions\\nCreate your GUARDX wallet with /wallet first."
+        rpc = context.application.bot_data.get("solana_rpc")
+        if rpc is None:
+            rpc = SolanaRpcProvider(settings.solana_rpc_url)
+            context.application.bot_data["solana_rpc"] = rpc
+        holdings = await rpc.get_token_holdings(wallet.address)
+    except Exception:
+        logger.exception("On-chain positions lookup failed")
+        return "📊 Positions\\nOn-chain balances are unavailable right now. Values are not estimated."
+    if not holdings:
+        return "📊 *Positions*\\nNo non-zero SPL token balances found in this wallet."
+    lines = ["📊 *Positions* — on-chain balances", ""]
+    for mint, raw_amount, decimals in holdings[:15]:
+        amount = Decimal(raw_amount) / (Decimal(10) ** decimals)
+        lines.extend([
+            f"Amount: {amount:,.{min(decimals, 8)}f}",
+            f"CA: `{mint}`",
+            "Current value: Unknown",
+            "Cost basis / P&L: Unknown",
+            "",
+        ])
+    if len(holdings) > 15:
+        lines.append(f"Showing 15 of {len(holdings)} token balances.")
+    lines.append("P&L will appear only after verified trade fills are connected.")
+    return "\\n".join(lines)
+
+
+async def positions_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    message = update.effective_message
+    user = update.effective_user
+    if not message or not user:
+        return
+    if update.effective_chat is None or update.effective_chat.type != ChatType.PRIVATE:
+        await message.reply_text("For privacy, view positions in a private chat with GUARDX.")
+        return
+    await message.reply_text(
+        await _positions_report(context, str(user.id)),
+        reply_markup=_nav_keyboard(),
+        parse_mode="Markdown",
+    )
+
+
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if update.effective_message:
         dashboard = await _dashboard_text(
@@ -268,6 +319,13 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
             "Paste a token mint to inspect it. A pasted address never triggers a buy."
         ),
     }
+    if section == "positions" and query.message:
+        await query.message.reply_text(
+            await _positions_report(context, str(query.from_user.id)),
+            reply_markup=_nav_keyboard(),
+            parse_mode="Markdown",
+        )
+        return
     body = responses.get(section, WELCOME_TEXT)
     if query.message:
         await query.message.reply_text(
