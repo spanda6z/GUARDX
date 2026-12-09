@@ -29,7 +29,7 @@ class TradePolicy:
     max_input_amount: int = 0
     max_slippage_bps: int = 100
     max_price_impact_pct: Decimal = Decimal(3)
-    max_quote_deviation_pct: Decimal = Decimal("2")
+    max_quote_deviation_pct: Decimal = Decimal(2)
 
 
 @dataclass(frozen=True)
