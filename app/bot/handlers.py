@@ -13,6 +13,7 @@ from app.db.wallet_repository import SqlWalletRepository
 from app.services.wallet_vault import WalletVault
 from app.config import settings
 from app.providers.solana_rpc import SolanaRpcProvider
+from app.providers.jupiter import JupiterV2QuoteClient
 
 logger = logging.getLogger(__name__)
 SOL_MINT = "So11111111111111111111111111111111111111112"
@@ -177,6 +178,11 @@ async def _token_card(update: Update, context: ContextTypes.DEFAULT_TYPE, mint: 
             "Market data source: DexScreener. Authority and holder checks are not connected."
         )
     keyboard = InlineKeyboardMarkup([
+        [
+            InlineKeyboardButton("Buy 0.05 SOL", callback_data="buy:0.05"),
+            InlineKeyboardButton("Buy 0.1 SOL", callback_data="buy:0.1"),
+            InlineKeyboardButton("Buy 0.5 SOL", callback_data="buy:0.5"),
+        ],
         [InlineKeyboardButton("🔄 Refresh", callback_data="token:refresh")],
         [InlineKeyboardButton("🏠 Menu", callback_data="nav:home")],
     ])
@@ -340,4 +346,101 @@ async def health(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             "GUARDX process: online\n"
             f"Trading: {state}\n"
             "Live transaction signing: not enabled"
+        )
+
+
+
+async def buy_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    query = update.callback_query
+    if not query:
+        return
+    await query.answer()
+    data = (query.data or "").split(":")
+    if len(data) != 2:
+        return
+    mint = context.user_data.get("last_token_mint")
+    if not mint:
+        if query.message:
+            await query.message.reply_text("Paste a token mint address first.", reply_markup=main_menu())
+        return
+    try:
+        amount_sol = Decimal(data[1])
+    except InvalidOperation:
+        return
+    if amount_sol not in {Decimal("0.05"), Decimal("0.1"), Decimal("0.5")}:
+        return
+    amount_lamports = int(amount_sol * Decimal(1_000_000_000))
+    client = JupiterV2QuoteClient(api_key=settings.jupiter_api_key)
+    try:
+        quote = await client.get_quote(
+            SOL_MINT, str(mint), amount_lamports, slippage_bps=100
+        )
+    except Exception:
+        logger.exception("Jupiter quote preview failed")
+        if query.message:
+            await query.message.reply_text(
+                "Quote unavailable right now. No transaction was created or sent.",
+                reply_markup=_nav_keyboard(),
+            )
+        return
+    finally:
+        await client.close()
+
+    output_text = f"{quote.output_amount:,} raw token units"
+    try:
+        rpc = context.application.bot_data.get("solana_rpc")
+        if rpc is None and settings.solana_rpc_url:
+            rpc = SolanaRpcProvider(settings.solana_rpc_url)
+            context.application.bot_data["solana_rpc"] = rpc
+        if rpc is not None:
+            decimals = await rpc.get_token_decimals(str(mint))
+            output = Decimal(quote.output_amount) / (Decimal(10) ** decimals)
+            output_text = f"{output:,.{min(decimals, 8)}f} tokens"
+    except Exception:
+        logger.exception("Could not resolve output token decimals")
+
+    context.user_data["pending_buy_review"] = {
+        "mint": str(mint),
+        "amount_sol": str(amount_sol),
+        "output_amount": quote.output_amount,
+    }
+    review = (
+        "🧾 *Buy quote review*\\n"
+        f"Input: {amount_sol} SOL\\n"
+        f"Expected output: {output_text}\\n"
+        f"Price impact: {quote.price_impact_pct:.3f}%\\n"
+        "Slippage setting: 1.00%\\n"
+        "Network / account fees: Unknown\\n\\n"
+        "This is a live quote preview only. GUARDX has not created or signed a transaction."
+    )
+    if query.message:
+        await query.message.reply_text(
+            review,
+            reply_markup=InlineKeyboardMarkup([
+                [InlineKeyboardButton("Confirm (test flow)", callback_data="buy:confirm")],
+                [InlineKeyboardButton("⬅️ Back", callback_data="nav:back"),
+                 InlineKeyboardButton("🏠 Menu", callback_data="nav:home")],
+            ]),
+            parse_mode="Markdown",
+        )
+
+
+async def buy_confirm_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    query = update.callback_query
+    if not query:
+        return
+    await query.answer()
+    pending = context.user_data.get("pending_buy_review")
+    if not pending:
+        if query.message:
+            await query.message.reply_text("Quote expired. Refresh the token and request a new quote.")
+        return
+    # Deliberately no signing or broadcast path is wired into this bot yet.
+    context.user_data.pop("pending_buy_review", None)
+    if query.message:
+        await query.message.reply_text(
+            "⛔ Trading is paused and transaction signing is not connected. "
+            "Your confirmation was recorded only as a UI test; no transaction was created, "
+            "signed, or sent. No funds were moved.",
+            reply_markup=_nav_keyboard(),
         )
