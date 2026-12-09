@@ -33,7 +33,8 @@ class JupiterV2QuoteClient:
             await self._client.aclose()
 
     async def get_quote(
-        self, input_mint: str, output_mint: str, amount: int, slippage_bps: int
+        self, input_mint: str, output_mint: str, amount: int, slippage_bps: int,
+        taker_address: str | None = None,
     ) -> SwapQuote:
         if not input_mint or not output_mint or input_mint == output_mint:
             raise ValueError("Distinct input and output mints are required")
@@ -50,6 +51,7 @@ class JupiterV2QuoteClient:
                 "outputMint": output_mint,
                 "amount": str(amount),
                 "slippageBps": str(slippage_bps),
+                **({"taker": taker_address} if taker_address else {}),
             },
             headers=headers,
         )
