@@ -235,11 +235,14 @@ async def _token_card(update: Update, context: ContextTypes.DEFAULT_TYPE, mint: 
             "Auto-Protect: Off\n\n"
             "Market data source: DexScreener. Authority and holder checks are not connected."
         )
-    keyboard_rows = [[
-        InlineKeyboardButton("Buy 0.05 SOL", callback_data="buy:0.05"),
-        InlineKeyboardButton("Buy 0.1 SOL", callback_data="buy:0.1"),
-        InlineKeyboardButton("Buy 0.5 SOL", callback_data="buy:0.5"),
-    ]]
+    keyboard_rows = [
+        [
+            InlineKeyboardButton("Buy 0.05 SOL", callback_data="buy:0.05"),
+            InlineKeyboardButton("Buy 0.1 SOL", callback_data="buy:0.1"),
+            InlineKeyboardButton("Buy 0.5 SOL", callback_data="buy:0.5"),
+        ],
+        [InlineKeyboardButton("Buy custom SOL", callback_data="buy:custom")],
+    ]
     if token_balance_raw > 0:
         keyboard_rows.append([
             InlineKeyboardButton("Sell 25%", callback_data="sell:25"),
@@ -557,14 +560,14 @@ async def _show_buy_review(message, context: ContextTypes.DEFAULT_TYPE, mint: st
         "output_amount": quote.output_amount,
     }
     review = (
-        "🧾 *Buy quote review*\\n"
-        f"Input: {amount_sol} SOL\\n"
-        f"Expected output: {output_text}\\n"
-        f"Minimum output: {minimum_output_text}\\n"
-        f"Price impact: {quote.price_impact_pct:.3f}%\\n"
-        f"Router: {router} | Jupiter fee: {fee_bps if isinstance(fee_bps, int) else 'Unknown'} bps\\n"
-        "Slippage setting: 1.00%\\n"
-        "Network / account fees: Unknown\\n\\n"
+        "🧾 *Buy quote review*\n"
+        f"Input: {amount_sol} SOL\n"
+        f"Expected output: {output_text}\n"
+        f"Minimum output: {minimum_output_text}\n"
+        f"Price impact: {quote.price_impact_pct:.3f}%\n"
+        f"Router: {router} | Jupiter fee: {fee_bps if isinstance(fee_bps, int) else 'Unknown'} bps\n"
+        "Slippage setting: 1.00%\n"
+        "Network / account fees: Unknown\n\n"
         "This is a live quote preview only. GUARDX has not created or signed a transaction."
     )
     await message.reply_text(
