@@ -114,7 +114,7 @@ def _fmt_pair_age(value: object) -> str:
     try:
         created_ms = int(value)
         created = datetime.fromtimestamp(created_ms / 1000, tz=UTC)
-        age_seconds = int((datetime.now(timezone.utc) - created).total_seconds())
+        age_seconds = int((datetime.now(UTC) - created).total_seconds())
         if age_seconds < 0:
             return "Unknown"
         if age_seconds < 3600:
