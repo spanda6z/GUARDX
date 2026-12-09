@@ -172,7 +172,8 @@ async def _token_card(update: Update, context: ContextTypes.DEFAULT_TYPE, mint: 
             "Price / 5m / 1h: Unknown\n"
             "Mint authority: Unknown\n"
             "Freeze authority: Unknown\n"
-            "Top holders / dev holdings: Unknown\n\n"
+            "Top holders / dev holdings: Unknown\n"
+            f"Your balance: {user_balance_text}\n\n"
             "No verified market pair was returned. This is not a safety assessment."
         )
     else:
@@ -191,7 +192,7 @@ async def _token_card(update: Update, context: ContextTypes.DEFAULT_TYPE, mint: 
             "Mint authority: Unknown\n"
             "Freeze authority: Unknown\n"
             "Top holders / dev holdings: Unknown\n"
-            "Your balance: Unknown\n"
+            f"Your balance: {user_balance_text}\n"
             "Auto-Protect: Off\n\n"
             "Market data source: DexScreener. Authority and holder checks are not connected."
         )
