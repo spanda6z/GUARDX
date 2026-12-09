@@ -222,11 +222,11 @@ async def _token_card(update: Update, context: ContextTypes.DEFAULT_TYPE, mint: 
 async def _positions_report(context: ContextTypes.DEFAULT_TYPE, user_id: str) -> str:
     repository: SqlWalletRepository | None = context.application.bot_data.get("wallet_repository")
     if repository is None or not settings.solana_rpc_url:
-        return "📊 Positions\\nOn-chain wallet data is not configured."
+        return "📊 Positions\nOn-chain wallet data is not configured."
     try:
         wallet = await repository.get_for_user(user_id)
         if not wallet or wallet.status != "active" or not wallet.address:
-            return "📊 Positions\\nCreate your GUARDX wallet with /wallet first."
+            return "📊 Positions\nCreate your GUARDX wallet with /wallet first."
         rpc = context.application.bot_data.get("solana_rpc")
         if rpc is None:
             rpc = SolanaRpcProvider(settings.solana_rpc_url)
@@ -234,9 +234,9 @@ async def _positions_report(context: ContextTypes.DEFAULT_TYPE, user_id: str) ->
         holdings = await rpc.get_token_holdings(wallet.address)
     except Exception:
         logger.exception("On-chain positions lookup failed")
-        return "📊 Positions\\nOn-chain balances are unavailable right now. Values are not estimated."
+        return "📊 Positions\nOn-chain balances are unavailable right now. Values are not estimated."
     if not holdings:
-        return "📊 *Positions*\\nNo non-zero SPL token balances found in this wallet."
+        return "📊 *Positions*\nNo non-zero SPL token balances found in this wallet."
     lines = ["📊 *Positions* — on-chain balances", ""]
     for mint, raw_amount, decimals in holdings[:15]:
         amount = Decimal(raw_amount) / (Decimal(10) ** decimals)
@@ -250,7 +250,7 @@ async def _positions_report(context: ContextTypes.DEFAULT_TYPE, user_id: str) ->
     if len(holdings) > 15:
         lines.append(f"Showing 15 of {len(holdings)} token balances.")
     lines.append("P&L will appear only after verified trade fills are connected.")
-    return "\\n".join(lines)
+    return "\n".join(lines)
 
 
 async def positions_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
