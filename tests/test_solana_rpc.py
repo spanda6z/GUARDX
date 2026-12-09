@@ -141,3 +141,43 @@ async def test_get_token_decimals_reads_mint_supply() -> None:
     async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
         rpc = SolanaRpcProvider("https://rpc.example", http_client=client)
         assert await rpc.get_token_decimals("TokenMint") == 6
+
+
+@pytest.mark.asyncio
+async def test_get_token_holdings_reads_spl_and_token_2022_accounts():
+    calls = 0
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        body = json.loads(request.content)
+        assert body["method"] == "getTokenAccountsByOwner"
+        calls += 1
+        if calls == 1:
+            mint, amount, decimals = "MintOne", "2500", 2
+        else:
+            mint, amount, decimals = "MintTwo", "900", 3
+        account = {
+            "account": {
+                "data": {
+                    "parsed": {
+                        "info": {
+                            "mint": mint,
+                            "tokenAmount": {
+                                "amount": amount,
+                                "decimals": decimals,
+                            },
+                        }
+                    }
+                }
+            }
+        }
+        return httpx.Response(
+            200,
+            json={"jsonrpc": "2.0", "id": body["id"], "result": {"value": [account]}},
+        )
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        rpc = SolanaRpcProvider("https://rpc.example", http_client=client)
+        holdings = await rpc.get_token_holdings("Owner")
+    assert calls == 2
+    assert set(holdings) == {("MintOne", 2500, 2), ("MintTwo", 900, 3)}
