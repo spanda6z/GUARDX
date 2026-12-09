@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import uuid
 from decimal import Decimal, InvalidOperation
 
 import base58
@@ -14,6 +15,7 @@ from app.services.wallet_vault import WalletVault
 from app.config import settings
 from app.providers.solana_rpc import SolanaRpcProvider
 from app.providers.jupiter import JupiterV2QuoteClient
+from app.services.trading import TradeRequest, TradeRejected
 
 logger = logging.getLogger(__name__)
 SOL_MINT = "So11111111111111111111111111111111111111112"
@@ -471,15 +473,59 @@ async def buy_confirm_callback(update: Update, context: ContextTypes.DEFAULT_TYP
         if query.message:
             await query.message.reply_text("Quote expired. Refresh the token and request a new quote.")
         return
-    # Deliberately no signing or broadcast path is wired into this bot yet.
-    context.user_data.pop("pending_buy_review", None)
-    if query.message:
-        await query.message.reply_text(
-            "⛔ Trading is paused and transaction signing is not connected. "
-            "Your confirmation was recorded only as a UI test; no transaction was created, "
-            "signed, or sent. No funds were moved.",
-            reply_markup=_nav_keyboard(),
+    user_id = str(query.from_user.id)
+    repository: SqlWalletRepository | None = context.application.bot_data.get("wallet_repository")
+    executor = context.application.bot_data.get("trade_executor")
+    if repository is None or executor is None:
+        if query.message:
+            await query.message.reply_text(
+                "Trading is not configured on this deployment. No transaction was created or sent.",
+                reply_markup=_nav_keyboard(),
+            )
+        return
+    try:
+        wallet = await repository.get_for_user(user_id)
+        if not wallet or wallet.status != "active" or not wallet.address:
+            raise TradeRejected("Create your GUARDX wallet with /wallet before trading.")
+        amount_lamports = int(Decimal(str(pending["amount_sol"])) * Decimal(1_000_000_000))
+        request = TradeRequest(
+            user_id=user_id,
+            wallet_id=user_id,
+            wallet_address=wallet.address,
+            input_mint=SOL_MINT,
+            output_mint=str(pending["mint"]),
+            input_amount=amount_lamports,
+            slippage_bps=100,
+            action_key=uuid.uuid4().hex,
+            side="buy",
+            quoted_output_amount=int(pending["output_amount"]),
+            user_confirmed=True,
         )
+        result = await executor.execute(request)
+        context.user_data.pop("pending_buy_review", None)
+        if query.message:
+            await query.message.reply_text(
+                "✅ Buy confirmed on-chain.\\n"
+                f"Signature: `{result.signature}`\\n"
+                f"https://solscan.io/tx/{result.signature}",
+                reply_markup=_nav_keyboard(),
+            )
+    except TradeRejected as exc:
+        context.user_data.pop("pending_buy_review", None)
+        if query.message:
+            await query.message.reply_text(
+                f"⛔ Order not executed: {exc}\\nNo funds were moved.",
+                reply_markup=_nav_keyboard(),
+            )
+    except Exception:
+        logger.exception("Buy execution returned an uncertain result")
+        context.user_data.pop("pending_buy_review", None)
+        if query.message:
+            await query.message.reply_text(
+                "⚠️ Buy result is uncertain. Do not retry yet; GUARDX must reconcile the action "
+                "against Jupiter and Solana before another order is allowed.",
+                reply_markup=_nav_keyboard(),
+            )
 
 
 
@@ -536,7 +582,8 @@ async def sell_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
         if minimum_raw is not None else None
     )
     context.user_data["pending_sell_review"] = {
-        "mint": str(mint), "sell_raw": sell_raw, "percentage": parts[1]
+        "mint": str(mint), "sell_raw": sell_raw, "percentage": parts[1],
+        "output_amount": quote.output_amount,
     }
     fee_bps = quote.route_payload.get("feeBps")
     review = (
@@ -566,14 +613,60 @@ async def sell_confirm_callback(update: Update, context: ContextTypes.DEFAULT_TY
     if not query:
         return
     await query.answer()
-    pending = context.user_data.pop("pending_sell_review", None)
+    pending = context.user_data.get("pending_sell_review")
     if not pending:
         if query.message:
             await query.message.reply_text("Sell quote expired. Refresh the token and request a new quote.")
         return
-    if query.message:
-        await query.message.reply_text(
-            "⛔ Trading is paused and transaction signing is not connected. "
-            "No transaction was created, signed, or sent. Your tokens are unchanged.",
-            reply_markup=_nav_keyboard(),
+    user_id = str(query.from_user.id)
+    repository: SqlWalletRepository | None = context.application.bot_data.get("wallet_repository")
+    executor = context.application.bot_data.get("trade_executor")
+    if repository is None or executor is None:
+        if query.message:
+            await query.message.reply_text(
+                "Trading is not configured on this deployment. No transaction was created or sent.",
+                reply_markup=_nav_keyboard(),
+            )
+        return
+    try:
+        wallet = await repository.get_for_user(user_id)
+        if not wallet or wallet.status != "active" or not wallet.address:
+            raise TradeRejected("No active GUARDX wallet was found.")
+        request = TradeRequest(
+            user_id=user_id,
+            wallet_id=user_id,
+            wallet_address=wallet.address,
+            input_mint=str(pending["mint"]),
+            output_mint=SOL_MINT,
+            input_amount=int(pending["sell_raw"]),
+            slippage_bps=100,
+            action_key=uuid.uuid4().hex,
+            side="sell",
+            quoted_output_amount=int(pending["output_amount"]),
+            user_confirmed=True,
         )
+        result = await executor.execute(request)
+        context.user_data.pop("pending_sell_review", None)
+        if query.message:
+            await query.message.reply_text(
+                "✅ Sell confirmed on-chain.\\n"
+                f"Signature: `{result.signature}`\\n"
+                f"https://solscan.io/tx/{result.signature}",
+                reply_markup=_nav_keyboard(),
+            )
+    except TradeRejected as exc:
+        context.user_data.pop("pending_sell_review", None)
+        if query.message:
+            await query.message.reply_text(
+                f"⛔ Sell not executed: {exc}\\nYour tokens were not sold.",
+                reply_markup=_nav_keyboard(),
+            )
+    except Exception:
+        logger.exception("Sell execution returned an uncertain result")
+        context.user_data.pop("pending_sell_review", None)
+        if query.message:
+            await query.message.reply_text(
+                "⚠️ Sell result is uncertain. Do not retry yet; GUARDX must reconcile the action "
+                "against Jupiter and Solana before another order is allowed.",
+                reply_markup=_nav_keyboard(),
+            )
