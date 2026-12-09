@@ -6,10 +6,19 @@ Solana mainnet Telegram trading bot scaffold based on the supplied Builder Spec.
 
 ## Status
 
-Non-production scaffold. Live trading is disabled. Wallet custody primitives
-are under implementation; wallet creation/import must not be used with real
-funds until migrations, secure import UI, recovery controls, and independent
-security review are complete.
+The Telegram dashboard, Solana token lookup, DexScreener market snapshot,
+on-chain SPL/Token-2022 positions, Jupiter quote previews, encrypted-wallet
+signer, and guarded trade orchestration are implemented.
+
+**Mainnet trading remains hard-disabled in code.** Buy/sell confirmations are
+routed through the trade policy gate, which rejects execution. Quote previews
+do not create, sign, or broadcast transactions. Cost basis and P&L remain
+Unknown until verified fills are persisted.
+
+Wallet creation is currently disabled on the deployed service because
+`WALLET_ENCRYPTION_KEY` is not configured. Do not deposit real funds until
+secure import, recovery/key rotation, full fee/rent checks, transaction
+reconciliation, and independent security review are complete.
 
 ## Stack
 - Python and python-telegram-bot
