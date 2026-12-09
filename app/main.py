@@ -65,7 +65,9 @@ async def on_startup(application: Application) -> None:
     if sessions is not None and settings.solana_rpc_url:
         chain_provider = SolanaRpcProvider(settings.solana_rpc_url)
         application.bot_data["solana_rpc"] = chain_provider
-        reconciler = TradeReconciler(application.bot_data["trade_repository"], chain_provider)
+        reconciler = TradeReconciler(
+            application.bot_data["trade_repository"], chain_provider
+        )
         application.bot_data["reconciliation_task"] = asyncio.create_task(
             run_reconciliation_worker(reconciler, interval_seconds=30, batch_size=100),
             name="guardx-trade-reconciliation",
@@ -80,7 +82,12 @@ async def on_startup(application: Application) -> None:
         logger.warning("Wallet creation disabled: WALLET_ENCRYPTION_KEY is not configured.")
 
     wallet_repository = application.bot_data.get("wallet_repository")
-    if sessions is not None and wallet_repository is not None and vault is not None and settings.solana_rpc_url:
+    if (
+        sessions is not None
+        and wallet_repository is not None
+        and vault is not None
+        and settings.solana_rpc_url
+    ):
         signer = LocalWalletTransactionSigner(wallet_repository, vault)
         swap_provider = JupiterV2SwapProvider(signer, api_key=settings.jupiter_api_key)
         trade_executor = TradeExecutor(
@@ -91,7 +98,9 @@ async def on_startup(application: Application) -> None:
                 # Deliberately hard-disabled pending security review and end-to-end tests.
                 trading_paused=True,
                 mainnet_enabled=False,
-                max_input_amount=int(Decimal(str(settings.operator_max_buy_sol)) * Decimal(1_000_000_000)),
+                max_input_amount=int(
+                    Decimal(str(settings.operator_max_buy_sol)) * Decimal(1_000_000_000)
+                ),
             ),
         )
         application.bot_data["swap_provider"] = swap_provider
@@ -140,7 +149,7 @@ def build_application() -> Application:
     application.add_handler(CallbackQueryHandler(menu_callback, pattern=r"^menu:"))
     application.add_handler(CallbackQueryHandler(navigation_callback, pattern=r"^nav:"))
     application.add_handler(CallbackQueryHandler(buy_confirm_callback, pattern=r"^buy:confirm$"))
-    application.add_handler(CallbackQueryHandler(buy_callback, pattern=r"^buy:(0\\.05|0\\.1|0\\.5|custom)$"))
+    application.add_handler(CallbackQueryHandler(buy_callback, pattern=r"^buy:(0\.05|0\.1|0\.5|custom)$"))
     application.add_handler(CallbackQueryHandler(sell_confirm_callback, pattern=r"^sell:confirm$"))
     application.add_handler(CallbackQueryHandler(sell_callback, pattern=r"^sell:(25|50|100)$"))
     application.add_handler(CallbackQueryHandler(token_callback, pattern=r"^token:"))
