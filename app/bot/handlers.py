@@ -10,6 +10,7 @@ import httpx
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.constants import ChatType
 from telegram.ext import ContextTypes
+from telegram.helpers import escape_markdown
 
 from app.config import settings
 from app.db.wallet_repository import SqlWalletRepository
@@ -145,11 +146,22 @@ async def _fetch_token_data(mint: str) -> dict[str, object] | None:
         response = await client.get(DEXSCREENER_TOKEN_URL.format(mint))
         response.raise_for_status()
         payload = response.json()
-    pairs = [p for p in payload.get("pairs", []) if p.get("chainId") == "solana"]
+    if not isinstance(payload, dict):
+        return None
+    raw_pairs = payload.get("pairs")
+    if not isinstance(raw_pairs, list):
+        return None
+    pairs = [
+        pair for pair in raw_pairs
+        if isinstance(pair, dict) and pair.get("chainId") == "solana"
+    ]
     if not pairs:
         return None
     # Highest-liquidity pair avoids selecting a dust pool as the token's headline market.
-    pairs.sort(key=lambda p: float((p.get("liquidity") or {}).get("usd") or 0), reverse=True)
+    pairs.sort(
+        key=lambda pair: float((pair.get("liquidity") or {}).get("usd") or 0),
+        reverse=True,
+    )
     return pairs[0]
 
 
