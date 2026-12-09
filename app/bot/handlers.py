@@ -109,12 +109,12 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
 async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if update.effective_message:
         await update.effective_message.reply_text(
-            "Available commands:\\n"
-            "/start — product overview and custody notice\\n"
-            "/menu — open the GUARDX menu\\n"
-            "/help — this message\\n"
-            "/wallet — create or view your GUARDX wallet\\n"
-            "/health — bot process status\\n\\n"
+            "Available commands:\n"
+            "/start — product overview and custody notice\n"
+            "/menu — open the GUARDX menu\n"
+            "/help — this message\n"
+            "/wallet — create or view your GUARDX wallet\n"
+            "/health — bot process status\n\n"
             "Importing an existing wallet will be provided through a secure "
             "HTTPS page, not through Telegram messages. Trading remains disabled.",
             reply_markup=main_menu(),
@@ -150,8 +150,8 @@ async def wallet_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
     if existing is not None:
         if existing.status == "active" and existing.address:
             await message.reply_text(
-                f"Your GUARDX Solana wallet is already set up:\\n"
-                f"{existing.address}\\n\\n"
+                f"Your GUARDX Solana wallet is already set up:\n"
+                f"{existing.address}\n\n"
                 "Your private key is encrypted and is never sent in Telegram."
             )
         else:
@@ -173,7 +173,7 @@ async def wallet_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
         except Exception:
             existing = None
         if existing and existing.status == "active" and existing.address:
-            await message.reply_text(f"Your GUARDX Solana wallet:\\n{existing.address}")
+            await message.reply_text(f"Your GUARDX Solana wallet:\n{existing.address}")
         else:
             await message.reply_text("A wallet setup is already in progress for your account.")
         return
@@ -195,8 +195,8 @@ async def wallet_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
         return
 
     await message.reply_text(
-        "Your GUARDX Solana wallet has been created.\\n\\n"
-        f"Public address:\\n{encrypted.address}\\n\\n"
+        "Your GUARDX Solana wallet has been created.\n\n"
+        f"Public address:\n{encrypted.address}\n\n"
         "Your private key is encrypted at rest and will never be sent in Telegram. "
         "Do not deposit funds yet: wallet custody and signing are still undergoing "
         "security testing. Live trading is disabled."
