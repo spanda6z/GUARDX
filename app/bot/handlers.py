@@ -292,7 +292,7 @@ async def _positions_report(context: ContextTypes.DEFAULT_TYPE, user_id: str) ->
         async with semaphore:
             try:
                 return await _fetch_token_data(mint)
-            except Exception:
+            except (httpx.HTTPError, ValueError, TypeError, AttributeError):
                 logger.warning("Market value lookup failed for position mint %s", mint)
                 return None
 
