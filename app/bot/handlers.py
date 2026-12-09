@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import uuid
+from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 
 import base58
@@ -106,6 +107,22 @@ def _fmt_usd(value: object) -> str:
     except (InvalidOperation, ValueError, TypeError):
         pass
     return "Unknown"
+
+
+def _fmt_pair_age(value: object) -> str:
+    try:
+        created_ms = int(value)
+        created = datetime.fromtimestamp(created_ms / 1000, tz=timezone.utc)
+        age_seconds = int((datetime.now(timezone.utc) - created).total_seconds())
+        if age_seconds < 0:
+            return "Unknown"
+        if age_seconds < 3600:
+            return f"{max(1, age_seconds // 60)}m"
+        if age_seconds < 86400:
+            return f"{age_seconds // 3600}h"
+        return f"{age_seconds // 86400}d"
+    except (ValueError, TypeError, OverflowError, OSError):
+        return "Unknown"
 
 
 def _fmt_compact(value: object) -> str:
