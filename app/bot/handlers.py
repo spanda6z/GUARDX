@@ -1,9 +1,20 @@
+from __future__ import annotations
+
+import logging
+from decimal import Decimal, InvalidOperation
+
+import base58
+import httpx
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.constants import ChatType
 from telegram.ext import ContextTypes
 
 from app.db.wallet_repository import SqlWalletRepository
 from app.services.wallet_vault import WalletVault
+
+logger = logging.getLogger(__name__)
+SOL_MINT = "So11111111111111111111111111111111111111112"
+DEXSCREENER_TOKEN_URL = "https://api.dexscreener.com/latest/dex/tokens/{}"
 
 TERMS_TEXT = (
     "GUARDX is a Solana trading bot. Wallets are managed by GUARDX, "
@@ -13,31 +24,133 @@ TERMS_TEXT = (
 )
 
 
+def _nav_keyboard() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup([[
+        InlineKeyboardButton("⬅️ Back", callback_data="nav:back"),
+        InlineKeyboardButton("🏠 Menu", callback_data="nav:home"),
+    ]])
+
+
 def main_menu() -> InlineKeyboardMarkup:
+    # Only ship controls with a working handler. Other product modules stay hidden.
     return InlineKeyboardMarkup([
-        [
-            InlineKeyboardButton("👛 Wallet", callback_data="menu:wallet"),
-            InlineKeyboardButton("📊 Trading", callback_data="menu:trading"),
-        ],
-        [
-            InlineKeyboardButton("🛡 Auto-Protect", callback_data="menu:protect"),
-            InlineKeyboardButton("💼 Portfolio", callback_data="menu:portfolio"),
-        ],
-        [
-            InlineKeyboardButton("⚙️ Settings", callback_data="menu:settings"),
-            InlineKeyboardButton("❔ Help", callback_data="menu:help"),
-        ],
-        [InlineKeyboardButton("⚡ System Status", callback_data="menu:status")],
+        [InlineKeyboardButton("🟢 Buy & Sell", callback_data="menu:trade")],
+        [InlineKeyboardButton("👛 Wallet", callback_data="menu:wallet"),
+         InlineKeyboardButton("⚙️ Settings", callback_data="menu:settings")],
+        [InlineKeyboardButton("❔ Help", callback_data="menu:help"),
+         InlineKeyboardButton("🔄 Refresh", callback_data="nav:home")],
     ])
 
 
 WELCOME_TEXT = (
-    "🛡️ *Welcome to GUARDX*\n"
-    "Your Solana trading assistant with security-first controls.\n\n"
-    "Choose an option below to get started.\n\n"
-    "⚠️ Trading is currently disabled. Do not deposit funds until "
-    "wallet custody and signing have passed security review."
+    "🛡️ *GUARDX* — Solana trading\n\n"
+    "Balance: checking…\n"
+    "Wallet: not connected\n\n"
+    "Paste a Solana token address to inspect it.\n"
+    "Choose *Buy & Sell* to start."
 )
+
+
+def _valid_mint(value: str) -> bool:
+    if not 32 <= len(value) <= 44:
+        return False
+    try:
+        return len(base58.b58decode(value)) == 32
+    except (ValueError, TypeError):
+        return False
+
+
+def _fmt_usd(value: object) -> str:
+    try:
+        number = Decimal(str(value))
+        if not number.is_finite():
+            return "Unknown"
+        if number >= 1:
+            return f"${number:,.4f}"
+        if number > 0:
+            return f"${number:.8f}"
+    except (InvalidOperation, ValueError, TypeError):
+        pass
+    return "Unknown"
+
+
+def _fmt_compact(value: object) -> str:
+    try:
+        number = Decimal(str(value))
+        if not number.is_finite():
+            return "Unknown"
+        for threshold, suffix in ((Decimal(1_000_000_000), "B"),
+                                  (Decimal(1_000_000), "M"),
+                                  (Decimal(1_000), "K")):
+            if number >= threshold:
+                return f"${number / threshold:.2f}{suffix}"
+        return f"${number:,.0f}"
+    except (InvalidOperation, ValueError, TypeError):
+        return "Unknown"
+
+
+async def _fetch_token_data(mint: str) -> dict[str, object] | None:
+    async with httpx.AsyncClient(timeout=8.0, follow_redirects=True) as client:
+        response = await client.get(DEXSCREENER_TOKEN_URL.format(mint))
+        response.raise_for_status()
+        payload = response.json()
+    pairs = [p for p in payload.get("pairs", []) if p.get("chainId") == "solana"]
+    if not pairs:
+        return None
+    # Highest-liquidity pair avoids selecting a dust pool as the token's headline market.
+    pairs.sort(key=lambda p: float((p.get("liquidity") or {}).get("usd") or 0), reverse=True)
+    return pairs[0]
+
+
+async def _token_card(update: Update, context: ContextTypes.DEFAULT_TYPE, mint: str) -> None:
+    message = update.effective_message
+    if not message:
+        return
+    context.user_data["last_token_mint"] = mint
+    try:
+        pair = await _fetch_token_data(mint)
+    except (httpx.HTTPError, ValueError, TypeError):
+        logger.exception("Token market-data lookup failed")
+        pair = None
+
+    if pair is None:
+        text = (
+            "🪙 *Token lookup*\n"
+            f"CA: `{mint}`\n\n"
+            "Market data: Unknown\n"
+            "Liquidity: Unknown\n"
+            "Market cap: Unknown\n"
+            "Price / 5m / 1h: Unknown\n"
+            "Mint authority: Unknown\n"
+            "Freeze authority: Unknown\n"
+            "Top holders / dev holdings: Unknown\n\n"
+            "No verified market pair was returned. This is not a safety assessment."
+        )
+    else:
+        base = pair.get("baseToken") or {}
+        changes = pair.get("priceChange") or {}
+        liquidity = pair.get("liquidity") or {}
+        text = (
+            "🪙 *Token overview*\n"
+            f"{base.get('name') or 'Unknown'} ({base.get('symbol') or 'Unknown'})\n"
+            f"CA: `{mint}`\n\n"
+            f"Price: {_fmt_usd(pair.get('priceUsd'))}\n"
+            f"Market cap: {_fmt_compact(pair.get('marketCap') or pair.get('fdv'))}\n"
+            f"Liquidity: {_fmt_compact(liquidity.get('usd'))}\n"
+            f"5m: {changes.get('m5', 'Unknown')}%  |  1h: {changes.get('h1', 'Unknown')}%\n"
+            f"Pair age: {pair.get('pairCreatedAt') or 'Unknown'}\n"
+            "Mint authority: Unknown\n"
+            "Freeze authority: Unknown\n"
+            "Top holders / dev holdings: Unknown\n"
+            "Your balance: Unknown\n"
+            "Auto-Protect: Off\n\n"
+            "Market data source: DexScreener. Authority and holder checks are not connected."
+        )
+    keyboard = InlineKeyboardMarkup([
+        [InlineKeyboardButton("🔄 Refresh", callback_data="token:refresh")],
+        [InlineKeyboardButton("🏠 Menu", callback_data="nav:home")],
+    ])
+    await message.reply_text(text, reply_markup=keyboard, parse_mode="Markdown")
 
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -52,9 +165,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 async def menu_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if update.effective_message:
         await update.effective_message.reply_text(
-            "🛡️ *GUARDX Main Menu*\nSelect a section:",
-            reply_markup=main_menu(),
-            parse_mode="Markdown",
+            WELCOME_TEXT, reply_markup=main_menu(), parse_mode="Markdown"
         )
 
 
@@ -64,148 +175,123 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
         return
     await query.answer()
     section = (query.data or "").partition(":")[2]
-
     responses = {
         "wallet": (
-            "👛 *Wallet*\nCreate or view your GUARDX Solana wallet with /wallet. "
-            "Private keys are never sent in Telegram. Secure wallet import is not available yet. "
-            "Do not deposit funds while custody and signing are under review."
+            "👛 *Wallet*\nUse /wallet to create or view your GUARDX Solana wallet. "
+            "Private keys are never sent in Telegram. Do not deposit funds yet; "
+            "signing and recovery are not production-ready."
         ),
-        "trading": (
-            "📊 *Trading*\nLive trading is disabled. Buy and sell execution are not available yet. "
-            "No real orders will be placed."
-        ),
-        "protect": (
-            "🛡 *Auto-Protect*\nAuto-Protect controls are not active yet. "
-            "No automated exits or protection rules are running."
-        ),
-        "portfolio": (
-            "💼 *Portfolio*\nPortfolio balances and positions are not connected yet. "
-            "No figures are displayed rather than showing simulated data."
+        "trade": (
+            "🟢 *Buy & Sell*\nPaste a Solana token mint address in this chat. "
+            "GUARDX will show the token overview first. No order is placed from a pasted address.\n\n"
+            "Live swaps are currently disabled; buy and sell confirmation will appear "
+            "only after the execution and signing path is production-tested."
         ),
         "settings": (
-            "⚙️ *Settings*\nTrading is paused by default. Risk limits and execution settings "
-            "will be available after the trading engine and wallet security are verified."
+            "⚙️ *Settings*\nTrading is paused. Slippage, buy amounts and execution "
+            "preferences will be configurable when live trading is enabled."
         ),
         "help": (
-            "❔ *Help*\n/wallet — create or view your wallet\n"
-            "/menu — open this menu\n/help — command guide\n/health — bot process status\n\n"
-            "Never send a seed phrase or private key in Telegram."
-        ),
-        "status": (
-            "⚡ *System Status*\nBot commands: available\n"
-            "Live trading: disabled\nWallet signing: not cleared for production\n"
-            "Portfolio data: not connected\n"
-            "Funding: do not deposit funds yet."
+            "❔ *Help*\n/start — open GUARDX\n/buy — buy & sell entry\n"
+            "/positions — positions\n/orders — orders\n/wallet — wallet\n"
+            "/settings — settings\n/help — help\n/pause — pause trading\n\n"
+            "Paste a token mint to inspect it. A pasted address never triggers a buy."
         ),
     }
-    text = responses.get(section, "Unknown menu option. Use /menu to reopen the menu.")
+    body = responses.get(section, WELCOME_TEXT)
     if query.message:
         await query.message.reply_text(
-            text, reply_markup=main_menu(), parse_mode="Markdown"
+            body, reply_markup=_nav_keyboard() if section != "trade" else main_menu(),
+            parse_mode="Markdown",
         )
+
+
+async def navigation_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    query = update.callback_query
+    if not query:
+        return
+    await query.answer()
+    if query.data == "nav:back":
+        if query.message:
+            await query.message.reply_text(WELCOME_TEXT, reply_markup=main_menu(), parse_mode="Markdown")
+    else:
+        if query.message:
+            await query.message.reply_text(WELCOME_TEXT, reply_markup=main_menu(), parse_mode="Markdown")
+
+
+async def token_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    query = update.callback_query
+    if not query:
+        return
+    await query.answer()
+    mint = context.user_data.get("last_token_mint")
+    if mint and query.message:
+        await _token_card(update, context, str(mint))
 
 
 async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if update.effective_message:
         await update.effective_message.reply_text(
-            "Available commands:\n"
-            "/start — product overview and custody notice\n"
-            "/menu — open the GUARDX menu\n"
-            "/help — this message\n"
-            "/wallet — create or view your GUARDX wallet\n"
-            "/health — bot process status\n\n"
-            "Importing an existing wallet will be provided through a secure "
-            "HTTPS page, not through Telegram messages. Trading remains disabled.",
+            "Commands: /start /buy /positions /orders /wallet /settings /referral /help /pause",
             reply_markup=main_menu(),
         )
 
 
 async def wallet_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    message = update.effective_message
-    user = update.effective_user
-    chat = update.effective_chat
+    message, user, chat = update.effective_message, update.effective_user, update.effective_chat
     if not message or not user:
         return
     if chat is None or chat.type != ChatType.PRIVATE:
         await message.reply_text("For privacy, use /wallet in a private chat with GUARDX.")
         return
-
     repo: SqlWalletRepository | None = context.application.bot_data.get("wallet_repository")
     vault: WalletVault | None = context.application.bot_data.get("wallet_vault")
     if repo is None or vault is None:
-        await message.reply_text(
-            "Wallet creation is temporarily unavailable while secure storage is configured. "
-            "No wallet has been created."
-        )
+        await message.reply_text("Wallet creation unavailable: secure storage is not configured.")
         return
-
     user_id = str(user.id)
     try:
         existing = await repo.get_for_user(user_id)
-    except Exception:
-        await message.reply_text("Wallet storage is temporarily unavailable. Please try later.")
-        return
-
-    if existing is not None:
-        if existing.status == "active" and existing.address:
-            await message.reply_text(
-                f"Your GUARDX Solana wallet is already set up:\n"
-                f"{existing.address}\n\n"
-                "Your private key is encrypted and is never sent in Telegram."
-            )
-        else:
-            await message.reply_text(
-                "Your wallet setup is pending review. Please contact support; "
-                "do not retry or send private keys in chat."
-            )
-        return
-
-    try:
-        reserved = await repo.reserve_for_user(user_id)
-    except Exception:
-        await message.reply_text("Wallet storage is temporarily unavailable. Please try later.")
-        return
-
-    if not reserved:
-        try:
-            existing = await repo.get_for_user(user_id)
-        except Exception:
-            existing = None
-        if existing and existing.status == "active" and existing.address:
-            await message.reply_text(f"Your GUARDX Solana wallet:\n{existing.address}")
-        else:
-            await message.reply_text("A wallet setup is already in progress for your account.")
-        return
-
-    try:
+        if existing is not None:
+            if existing.status == "active" and existing.address:
+                await message.reply_text(f"Your GUARDX Solana wallet:\n`{existing.address}`")
+            else:
+                await message.reply_text("Wallet setup is pending manual review. Contact support.")
+            return
+        if not await repo.reserve_for_user(user_id):
+            await message.reply_text("Wallet setup is already in progress.")
+            return
         encrypted = vault.generate(user_id)
         await repo.attach_encrypted_wallet(user_id, encrypted)
     except Exception:
-        try:
-            await repo.mark_provisioning_error(
-                user_id, "Wallet provisioning failed; manual review required."
-            )
-        except Exception:
-            pass
-        await message.reply_text(
-            "Wallet setup could not be completed safely. No private key was sent or displayed. "
-            "Please contact support before retrying."
-        )
+        logger.exception("Wallet provisioning failed")
+        await message.reply_text("Wallet setup failed safely. No secret was sent to Telegram.")
         return
-
     await message.reply_text(
-        "Your GUARDX Solana wallet has been created.\n\n"
-        f"Public address:\n{encrypted.address}\n\n"
-        "Your private key is encrypted at rest and will never be sent in Telegram. "
-        "Do not deposit funds yet: wallet custody and signing are still undergoing "
-        "security testing. Live trading is disabled."
+        "GUARDX wallet created.\n"
+        f"Address: `{encrypted.address}`\n\n"
+        "Do not deposit funds yet. Production signing and recovery are not enabled."
     )
 
 
-async def health(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+async def basic_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    command = update.effective_message.text.split()[0].split("@")[0].lower() if update.effective_message and update.effective_message.text else ""
+    messages = {
+        "/buy": "Paste a Solana token address to inspect it. Live swaps are not enabled.",
+        "/positions": "Positions are not connected to verified on-chain balance and fill data yet.",
+        "/orders": "Limit orders are not available yet.",
+        "/settings": "Settings are not available yet; trading remains paused.",
+        "/referral": "Referral tracking is not available yet.",
+        "/pause": "Trading is already paused. This safety lock cannot be disabled from Telegram.",
+    }
     if update.effective_message:
-        await update.effective_message.reply_text(
-            "GUARDX bot process is responding. Trading is disabled.",
-            reply_markup=main_menu(),
-        )
+        await update.effective_message.reply_text(messages.get(command, "This feature is not available yet."), reply_markup=main_menu())
+
+
+async def incoming_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    message = update.effective_message
+    if not message or not message.text:
+        return
+    candidate = message.text.strip()
+    if _valid_mint(candidate):
+        await _token_card(update, context, candidate)
