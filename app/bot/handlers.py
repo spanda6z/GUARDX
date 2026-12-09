@@ -539,13 +539,13 @@ async def sell_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
     }
     fee_bps = quote.route_payload.get("feeBps")
     review = (
-        "🧾 *Sell quote review*\\n"
-        f"Sell: {parts[1]}% ({token_amount:,.{min(decimals, 8)}f} tokens)\\n"
-        f"Expected: {expected_sol:.6f} SOL\\n"
-        f"Minimum: {f'{minimum_sol:.6f} SOL' if minimum_sol is not None else 'Unknown'}\\n"
-        f"Price impact: {quote.price_impact_pct:.3f}%\\n"
-        f"Jupiter fee: {fee_bps if isinstance(fee_bps, int) else 'Unknown'} bps\\n"
-        "Network fees: Unknown\\n\\n"
+        "🧾 *Sell quote review*\n"
+        f"Sell: {parts[1]}% ({token_amount:,.{min(decimals, 8)}f} tokens)\n"
+        f"Expected: {expected_sol:.6f} SOL\n"
+        f"Minimum: {f'{minimum_sol:.6f} SOL' if minimum_sol is not None else 'Unknown'}\n"
+        f"Price impact: {quote.price_impact_pct:.3f}%\n"
+        f"Jupiter fee: {fee_bps if isinstance(fee_bps, int) else 'Unknown'} bps\n"
+        "Network fees: Unknown\n\n"
         "This is a live quote preview only. No transaction has been created or signed."
     )
     if query.message:
