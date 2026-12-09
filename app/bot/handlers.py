@@ -284,7 +284,7 @@ async def _positions_report(context: ContextTypes.DEFAULT_TYPE, user_id: str) ->
         logger.exception("On-chain positions lookup failed")
         return "📊 Positions\nOn-chain balances are unavailable right now. Values are not estimated."
     if not holdings:
-        return "📊 *Positions*\\nNo non-zero SPL token balances found in this wallet."
+        return "📊 *Positions*\nNo non-zero SPL token balances found in this wallet."
 
     semaphore = asyncio.Semaphore(5)
 
@@ -326,7 +326,7 @@ async def _positions_report(context: ContextTypes.DEFAULT_TYPE, user_id: str) ->
     if len(holdings) > 15:
         lines.append(f"Showing 15 of {len(holdings)} token balances.")
     lines.append("P&L will appear only after verified trade fills are connected.")
-    return "\\n".join(lines)
+    return "\n".join(lines)
 
 async def positions_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     message = update.effective_message
