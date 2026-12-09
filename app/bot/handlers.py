@@ -212,7 +212,8 @@ async def _token_card(update: Update, context: ContextTypes.DEFAULT_TYPE, mint: 
         ])
     keyboard_rows.extend([
         [InlineKeyboardButton("🔄 Refresh", callback_data="token:refresh")],
-        [InlineKeyboardButton("🏠 Menu", callback_data="nav:home")],
+        [InlineKeyboardButton("⬅️ Back", callback_data="nav:back"),
+         InlineKeyboardButton("🏠 Menu", callback_data="nav:home")],
     ])
     keyboard = InlineKeyboardMarkup(keyboard_rows)
     await message.reply_text(text, reply_markup=keyboard, parse_mode="Markdown")
