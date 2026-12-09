@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import logging
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation
 
 import base58
@@ -11,12 +11,12 @@ from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.constants import ChatType
 from telegram.ext import ContextTypes
 
-from app.db.wallet_repository import SqlWalletRepository
-from app.services.wallet_vault import WalletVault
 from app.config import settings
-from app.providers.solana_rpc import SolanaRpcProvider
+from app.db.wallet_repository import SqlWalletRepository
 from app.providers.jupiter import JupiterV2QuoteClient
-from app.services.trading import TradeRequest, TradeRejected
+from app.providers.solana_rpc import SolanaRpcProvider
+from app.services.trading import TradeRejected, TradeRequest
+from app.services.wallet_vault import WalletVault
 
 logger = logging.getLogger(__name__)
 SOL_MINT = "So11111111111111111111111111111111111111112"
@@ -112,7 +112,7 @@ def _fmt_usd(value: object) -> str:
 def _fmt_pair_age(value: object) -> str:
     try:
         created_ms = int(value)
-        created = datetime.fromtimestamp(created_ms / 1000, tz=timezone.utc)
+        created = datetime.fromtimestamp(created_ms / 1000, tz=UTC)
         age_seconds = int((datetime.now(timezone.utc) - created).total_seconds())
         if age_seconds < 0:
             return "Unknown"
