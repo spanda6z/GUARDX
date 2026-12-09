@@ -477,7 +477,28 @@ async def incoming_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -
         return
     candidate = message.text.strip()
     if _valid_mint(candidate):
+        context.user_data.pop("awaiting_custom_buy", None)
         await _token_card(update, context, candidate)
+        return
+    if context.user_data.pop("awaiting_custom_buy", False):
+        try:
+            amount_sol = Decimal(candidate)
+        except InvalidOperation:
+            await message.reply_text("Enter a numeric SOL amount, such as 0.25.")
+            context.user_data["awaiting_custom_buy"] = True
+            return
+        maximum = Decimal(str(settings.operator_max_buy_sol))
+        if not amount_sol.is_finite() or amount_sol < Decimal("0.01") or amount_sol > maximum:
+            await message.reply_text(
+                f"Amount must be between 0.01 and {maximum:g} SOL. No order was placed."
+            )
+            context.user_data["awaiting_custom_buy"] = True
+            return
+        mint = context.user_data.get("last_token_mint")
+        if not mint:
+            await message.reply_text("Paste a token mint address first.")
+            return
+        await _show_buy_review(message, context, str(mint), amount_sol)
 
 
 
@@ -490,6 +511,71 @@ async def health(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             "Live transaction signing: not enabled"
         )
 
+
+
+async def _show_buy_review(message, context: ContextTypes.DEFAULT_TYPE, mint: str, amount_sol: Decimal) -> None:
+    amount_lamports = int(amount_sol * Decimal(1_000_000_000))
+    client = JupiterV2QuoteClient(api_key=settings.jupiter_api_key)
+    try:
+        quote = await client.get_quote(
+            SOL_MINT, mint, amount_lamports, slippage_bps=100
+        )
+    except Exception:
+        logger.exception("Jupiter quote preview failed")
+        await message.reply_text(
+            "Quote unavailable right now. No transaction was created or sent.",
+            reply_markup=_nav_keyboard(),
+        )
+        return
+    finally:
+        await client.close()
+
+    output_text = f"{quote.output_amount:,} raw token units"
+    minimum_output_text = "Unknown"
+    router = str(quote.route_payload.get("router") or "Unknown")
+    fee_bps = quote.route_payload.get("feeBps")
+    try:
+        rpc = context.application.bot_data.get("solana_rpc")
+        if rpc is None and settings.solana_rpc_url:
+            rpc = SolanaRpcProvider(settings.solana_rpc_url)
+            context.application.bot_data["solana_rpc"] = rpc
+        if rpc is not None:
+            decimals = await rpc.get_token_decimals(mint)
+            divisor = Decimal(10) ** decimals
+            output = Decimal(quote.output_amount) / divisor
+            output_text = f"{output:,.{min(decimals, 8)}f} tokens"
+            threshold = quote.route_payload.get("otherAmountThreshold")
+            if threshold is not None:
+                minimum = Decimal(str(threshold)) / divisor
+                minimum_output_text = f"{minimum:,.{min(decimals, 8)}f} tokens"
+    except Exception:
+        logger.exception("Could not resolve output token decimals")
+
+    context.user_data["pending_buy_review"] = {
+        "mint": mint,
+        "amount_sol": str(amount_sol),
+        "output_amount": quote.output_amount,
+    }
+    review = (
+        "🧾 *Buy quote review*\\n"
+        f"Input: {amount_sol} SOL\\n"
+        f"Expected output: {output_text}\\n"
+        f"Minimum output: {minimum_output_text}\\n"
+        f"Price impact: {quote.price_impact_pct:.3f}%\\n"
+        f"Router: {router} | Jupiter fee: {fee_bps if isinstance(fee_bps, int) else 'Unknown'} bps\\n"
+        "Slippage setting: 1.00%\\n"
+        "Network / account fees: Unknown\\n\\n"
+        "This is a live quote preview only. GUARDX has not created or signed a transaction."
+    )
+    await message.reply_text(
+        review,
+        reply_markup=InlineKeyboardMarkup([
+            [InlineKeyboardButton("Confirm buy", callback_data="buy:confirm")],
+            [InlineKeyboardButton("⬅️ Back", callback_data="nav:back"),
+             InlineKeyboardButton("🏠 Menu", callback_data="nav:home")],
+        ]),
+        parse_mode="Markdown",
+    )
 
 
 async def buy_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -505,76 +591,23 @@ async def buy_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         if query.message:
             await query.message.reply_text("Paste a token mint address first.", reply_markup=main_menu())
         return
+    if data[1] == "custom":
+        context.user_data["awaiting_custom_buy"] = True
+        if query.message:
+            await query.message.reply_text(
+                f"Send the SOL amount to quote (0.01–{settings.operator_max_buy_sol:g} SOL). "
+                "This only previews a quote; it does not place an order.",
+                reply_markup=_nav_keyboard(),
+            )
+        return
     try:
         amount_sol = Decimal(data[1])
     except InvalidOperation:
         return
     if amount_sol not in {Decimal("0.05"), Decimal("0.1"), Decimal("0.5")}:
         return
-    amount_lamports = int(amount_sol * Decimal(1_000_000_000))
-    client = JupiterV2QuoteClient(api_key=settings.jupiter_api_key)
-    try:
-        quote = await client.get_quote(
-            SOL_MINT, str(mint), amount_lamports, slippage_bps=100
-        )
-    except Exception:
-        logger.exception("Jupiter quote preview failed")
-        if query.message:
-            await query.message.reply_text(
-                "Quote unavailable right now. No transaction was created or sent.",
-                reply_markup=_nav_keyboard(),
-            )
-        return
-    finally:
-        await client.close()
-
-    output_text = f"{quote.output_amount:,} raw token units"
-    minimum_output_text = "Unknown"
-    router = str(quote.route_payload.get("router") or "Unknown")
-    fee_bps = quote.route_payload.get("feeBps")
-    try:
-        rpc = context.application.bot_data.get("solana_rpc")
-        if rpc is None and settings.solana_rpc_url:
-            rpc = SolanaRpcProvider(settings.solana_rpc_url)
-            context.application.bot_data["solana_rpc"] = rpc
-        if rpc is not None:
-            decimals = await rpc.get_token_decimals(str(mint))
-            divisor = Decimal(10) ** decimals
-            output = Decimal(quote.output_amount) / divisor
-            output_text = f"{output:,.{min(decimals, 8)}f} tokens"
-            threshold = quote.route_payload.get("otherAmountThreshold")
-            if threshold is not None:
-                minimum = Decimal(str(threshold)) / divisor
-                minimum_output_text = f"{minimum:,.{min(decimals, 8)}f} tokens"
-    except Exception:
-        logger.exception("Could not resolve output token decimals")
-
-    context.user_data["pending_buy_review"] = {
-        "mint": str(mint),
-        "amount_sol": str(amount_sol),
-        "output_amount": quote.output_amount,
-    }
-    review = (
-        "🧾 *Buy quote review*\n"
-        f"Input: {amount_sol} SOL\n"
-        f"Expected output: {output_text}\n"
-        f"Minimum output: {minimum_output_text}\n"
-        f"Price impact: {quote.price_impact_pct:.3f}%\n"
-        f"Router: {router} | Jupiter fee: {fee_bps if isinstance(fee_bps, int) else 'Unknown'} bps\n"
-        "Slippage setting: 1.00%\n"
-        "Network / account fees: Unknown\n\n"
-        "This is a live quote preview only. GUARDX has not created or signed a transaction."
-    )
     if query.message:
-        await query.message.reply_text(
-            review,
-            reply_markup=InlineKeyboardMarkup([
-                [InlineKeyboardButton("Confirm buy", callback_data="buy:confirm")],
-                [InlineKeyboardButton("⬅️ Back", callback_data="nav:back"),
-                 InlineKeyboardButton("🏠 Menu", callback_data="nav:home")],
-            ]),
-            parse_mode="Markdown",
-        )
+        await _show_buy_review(query.message, context, str(mint), amount_sol)
 
 
 async def buy_confirm_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
