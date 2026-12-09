@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import logging
 import uuid
 from datetime import UTC, datetime
@@ -283,22 +284,49 @@ async def _positions_report(context: ContextTypes.DEFAULT_TYPE, user_id: str) ->
         logger.exception("On-chain positions lookup failed")
         return "📊 Positions\nOn-chain balances are unavailable right now. Values are not estimated."
     if not holdings:
-        return "📊 *Positions*\nNo non-zero SPL token balances found in this wallet."
+        return "📊 *Positions*\\nNo non-zero SPL token balances found in this wallet."
+
+    semaphore = asyncio.Semaphore(5)
+
+    async def lookup_market(mint: str) -> dict[str, object] | None:
+        async with semaphore:
+            try:
+                return await _fetch_token_data(mint)
+            except Exception:
+                logger.warning("Market value lookup failed for position mint %s", mint)
+                return None
+
+    visible_holdings = holdings[:15]
+    markets = await asyncio.gather(
+        *(lookup_market(mint) for mint, _, _ in visible_holdings)
+    )
     lines = ["📊 *Positions* — on-chain balances", ""]
-    for mint, raw_amount, decimals in holdings[:15]:
+    for (mint, raw_amount, decimals), pair in zip(visible_holdings, markets, strict=True):
         amount = Decimal(raw_amount) / (Decimal(10) ** decimals)
+        symbol = "Unknown"
+        current_value = "Unknown"
+        if pair is not None:
+            base = pair.get("baseToken")
+            if isinstance(base, dict) and base.get("symbol"):
+                symbol = escape_markdown(str(base["symbol"]), version=1)
+            try:
+                price = Decimal(str(pair.get("priceUsd")))
+                value = amount * price
+                if price.is_finite() and price > 0:
+                    current_value = _fmt_usd(value)
+            except (InvalidOperation, ValueError, TypeError):
+                pass
         lines.extend([
-            f"Amount: {amount:,.{min(decimals, 8)}f}",
+            f"{symbol}: {amount:,.{min(decimals, 8)}f}",
             f"CA: `{mint}`",
-            "Current value: Unknown",
+            f"Current value: {current_value}",
             "Cost basis / P&L: Unknown",
             "",
         ])
     if len(holdings) > 15:
         lines.append(f"Showing 15 of {len(holdings)} token balances.")
     lines.append("P&L will appear only after verified trade fills are connected.")
-    return "\n".join(lines)
-
+    return "\\n".join(lines)
 
 async def positions_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     message = update.effective_message
